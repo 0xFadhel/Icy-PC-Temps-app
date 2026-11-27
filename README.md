@@ -19,6 +19,10 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
 
 <a href="https://github.com/0xFadhel/Icy-PC-Temps-app/releases/latest"><b>⬇️ Download the latest release</b></a>
 
+<br/><br/>
+
+<img src="assets/widget.png" width="320" alt="Icy PC Temps widget — glass panel with CPU/GPU/RAM gauges, profile buttons, live fan rows, BOOST and Auto-Detect" />
+
 </div>
 
 ---
