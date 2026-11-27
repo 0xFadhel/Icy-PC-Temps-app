@@ -18,6 +18,7 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-4FC3F7?style=for-the-badge&logo=windows&logoColor=white&labelColor=0B1C33)](#-requirements)
 [![.NET 10](https://img.shields.io/badge/.NET-10-5FD0FF?style=for-the-badge&logo=dotnet&logoColor=white&labelColor=0B1C33)](#-building-from-source)
 [![Downloads](https://img.shields.io/github/downloads/0xFadhel/Icy-PC-Temps-app/total?style=for-the-badge&label=Downloads&color=9FE6C0&labelColor=0B1C33)](https://github.com/0xFadhel/Icy-PC-Temps-app/releases)
+[![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white&labelColor=0B1C33)](https://ko-fi.com/0xbhf)
 
 <a href="https://github.com/0xFadhel/Icy-PC-Temps-app/releases/latest"><b>⬇️ Download the latest release</b></a>
 
