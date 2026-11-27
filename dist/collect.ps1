@@ -9,10 +9,10 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltinRole]::Administra
 }
 
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe = Join-Path $dir 'fanctl.exe'
+$exe = Join-Path $dir 'ictmp.exe'
 $out = Join-Path $dir 'fan-report.txt'
 $log = New-Object System.Collections.Generic.List[string]
-$log.Add("fanctl hardware report  -  $(Get-Date)")
+$log.Add("ictmp hardware report  -  $(Get-Date)")
 $log.Add("=================== CONTROLLABLE FANS ===================")
 $log.Add((& $exe list  2>&1 | Out-String).TrimEnd())
 $log.Add("")

@@ -3,9 +3,9 @@ using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
-using FanCtl;
+using IcTmp;
 
-namespace FanCtl.Gui;
+namespace IcTmp.Gui;
 
 /// <summary>What the latest GitHub release looks like compared to this build.</summary>
 public sealed record UpdateInfo(string LatestVersion, string Notes, string PageUrl, string? ExeAssetUrl, bool IsNewer);
@@ -74,8 +74,8 @@ public static class UpdateChecker
         try
         {
             string dir = ProfileStore.BaseDir;
-            string target = Path.Combine(dir, "fanctl-gui.exe");
-            string newExe = Path.Combine(dir, "fanctl-gui.update.exe");
+            string target = Path.Combine(dir, "ictmp-gui.exe");
+            string newExe = Path.Combine(dir, "ictmp-gui.update.exe");
 
             // Stream the download: ResponseHeadersRead means the 20s client timeout only covers the
             // headers, not the (large) body — and we don't buffer the whole exe in memory.
@@ -94,7 +94,7 @@ public static class UpdateChecker
             File.WriteAllText(cmd,
                 "@echo off\r\n" +
                 ":wait\r\n" +
-                "tasklist /fi \"imagename eq fanctl-gui.exe\" | find /i \"fanctl-gui.exe\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)\r\n" +
+                "tasklist /fi \"imagename eq ictmp-gui.exe\" | find /i \"ictmp-gui.exe\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)\r\n" +
                 "set /a n=0\r\n" +
                 ":swap\r\n" +
                 $"move /y \"{newExe}\" \"{target}\" >nul 2>&1 && goto run\r\n" +

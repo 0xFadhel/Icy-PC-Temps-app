@@ -41,6 +41,7 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
 - 🛑 **Conflict‑aware** — spots vendor fan services (ASUS, MSI, Gigabyte, ASRock, Corsair…) that
   would override it and offers to step them aside — RGB suites clearly flagged first.
 - 🚀 **BOOST** — slam every fan to 100% for a heavy render or benchmark, one click.
+- 🎚️ **Fan calibration** — sweeps each fan to find its lowest reliable speed and writes it into your profile minimums, so Silent stays quiet without ever stalling a fan.
 - 🧊 **Safe by design** — clamps to each fan's limits, never stalls a fan, keeps pumps at full,
   and releases everything back to the BIOS on exit.
 - 🔄 **Self‑updating** — **About → Check for updates** pulls the newest release straight from GitHub.
@@ -49,7 +50,7 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
 
 ## 🖥️ The widget
 
-`fanctl-gui.exe` is the star of the show — a frosted‑glass desktop widget running the same control
+`ictmp-gui.exe` is the star of the show — a frosted‑glass desktop widget running the same control
 engine as the CLI:
 
 | | |
@@ -86,14 +87,14 @@ Press **Auto‑Detect** and Icy PC Temps makes itself at home on whatever board 
 
 ## ⚡ CLI quick start
 
-Prefer the terminal? `fanctl.exe` does everything the widget does, scriptably. It runs elevated
+Prefer the terminal? `ictmp.exe` does everything the widget does, scriptably. It runs elevated
 automatically (fan access needs admin).
 
 ```powershell
-fanctl list                      # every controllable fan: ID, name, RPM, PWM %, state
-fanctl temps                     # temperature sensors (use their names as curve sources)
-fanctl set "Chassis Fan 2" 40    # set a fan to a fixed 40%
-fanctl run --profile Balanced    # track temperature curves continuously
+ictmp list                      # every controllable fan: ID, name, RPM, PWM %, state
+ictmp temps                     # temperature sensors (use their names as curve sources)
+ictmp set "Chassis Fan 2" 40    # set a fan to a fixed 40%
+ictmp run --profile Balanced    # track temperature curves continuously
 ```
 
 <details>
@@ -101,20 +102,21 @@ fanctl run --profile Balanced    # track temperature curves continuously
 
 | Command | What it does |
 |---|---|
-| `fanctl list` | All controllable fans: ID, name, RPM, PWM %, control state |
-| `fanctl temps` | Temperature sensors (use their names/IDs as curve *sources*) |
-| `fanctl set <fan> <pct>` | Set a fan to a fixed percent (e.g. `fanctl set "CPU Fan" 50`) |
-| `fanctl set <fan> auto` · `fanctl reset [fan\|all]` | Release fan(s) back to the BIOS |
-| `fanctl mode <fan> <dc\|pwm\|show>` | Drive mode — see **DC / PWM** below |
-| `fanctl profile list` | List saved profiles (`*` = active) |
-| `fanctl profile init <name>` | Generate a starter profile from your current fans |
-| `fanctl profile show <name>` | Print a profile's JSON |
-| `fanctl profile apply <name>` | Apply a profile once and mark it active |
-| `fanctl profile active [name]` | Get or set the active profile |
-| `fanctl run [--profile <name>] [--interval <ms>] [--once] [--keep-on-exit]` | Daemon: continuously track curves |
-| `fanctl debug` | Full hardware dump + driver status (troubleshooting) |
+| `ictmp list` | All controllable fans: ID, name, RPM, PWM %, control state |
+| `ictmp temps` | Temperature sensors (use their names/IDs as curve *sources*) |
+| `ictmp set <fan> <pct>` | Set a fan to a fixed percent (e.g. `ictmp set "CPU Fan" 50`) |
+| `ictmp set <fan> auto` · `ictmp reset [fan\|all]` | Release fan(s) back to the BIOS |
+| `ictmp mode <fan> <dc\|pwm\|show>` | Drive mode — see **DC / PWM** below |
+| `ictmp profile list` | List saved profiles (`*` = active) |
+| `ictmp profile init <name>` | Generate a starter profile from your current fans |
+| `ictmp profile show <name>` | Print a profile's JSON |
+| `ictmp profile apply <name>` | Apply a profile once and mark it active |
+| `ictmp profile active [name]` | Get or set the active profile |
+| `ictmp run [--profile <name>] [--interval <ms>] [--once] [--keep-on-exit]` | Daemon: continuously track curves |
+| `ictmp calibrate [--apply]` | Find each fan's lowest stable speed and set profile minimums |
+| `ictmp debug` | Full hardware dump + driver status (troubleshooting) |
 
-`<fan>` = an **ID** from `fanctl list` (e.g. `nct6798d/0/control/2`) **or** a unique part of its
+`<fan>` = an **ID** from `ictmp list` (e.g. `nct6798d/0/control/2`) **or** a unique part of its
 name (e.g. `"CPU Fan"`, `"Chassis Fan 2"`).
 
 > **Use `run` for lasting control.** A one‑shot `set` can be undone when the process exits or by a
@@ -133,10 +135,10 @@ single profile can mix them (fans on curves, pumps pinned at 100%).
 
 ```jsonc
 {
-  "fan": "nct6798d/0/control/1",   // ID from `fanctl list`
+  "fan": "nct6798d/0/control/1",   // ID from `ictmp list`
   "label": "CPU Fan",
   "mode": "curve",                 // curve | fixed | auto
-  "source": "CPU Package",         // a sensor name/ID from `fanctl temps`
+  "source": "CPU Package",         // a sensor name/ID from `ictmp temps`
   "minPercent": 25,
   "maxPercent": 100,
   "hysteresisC": 2.0,              // don't step down until temp drops 2°C (anti-oscillation)
@@ -181,7 +183,7 @@ fan configuration. Change it in **UEFI → Monitor → Q‑Fan Configuration →
 ## 🩹 Troubleshooting
 
 - **Motherboard fans missing / CPU temp blank** → PawnIO isn't running. The app tries to start it;
-  if it can't, install it from [pawnio.eu](https://pawnio.eu). Run `fanctl debug` for driver status.
+  if it can't, install it from [pawnio.eu](https://pawnio.eu). Run `ictmp debug` for driver status.
 - **A fan ignores the app / snaps back to full** → a vendor fan service is still on. Let Auto‑Detect
   disable it, and turn off fan control in the vendor app if it's open.
 - **Fans jump to full for a moment** when control is handed over — normal and safe.
@@ -191,7 +193,7 @@ fan configuration. Change it in **UEFI → Monitor → Q‑Fan Configuration →
 ## 🔄 Updating
 
 Open **About → Check for updates** in the widget — it checks GitHub Releases and can download and
-install the newest build in place. Or grab `fanctl-gui.exe` from the
+install the newest build in place. Or grab `ictmp-gui.exe` from the
 [**latest release**](https://github.com/0xFadhel/Icy-PC-Temps-app/releases/latest) yourself.
 
 ---
@@ -202,9 +204,9 @@ Requires the **.NET 10 SDK**.
 
 ```powershell
 # the widget
-dotnet publish fanctl-gui/fanctl-gui.csproj -c Release -o dist
+dotnet publish ictmp-gui/ictmp-gui.csproj -c Release -o dist
 # the CLI
-dotnet publish fanctl/fanctl.csproj -c Release -o dist
+dotnet publish ictmp/ictmp.csproj -c Release -o dist
 ```
 
 Both produce a self‑contained, single‑file exe (no runtime to install). The control engine is shared

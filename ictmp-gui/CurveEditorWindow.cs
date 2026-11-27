@@ -5,7 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using FanCtl;
+using IcTmp;
 using Button = System.Windows.Controls.Button;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
@@ -16,7 +16,7 @@ using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Orientation = System.Windows.Controls.Orientation;
 using Point = System.Windows.Point;
 
-namespace FanCtl.Gui;
+namespace IcTmp.Gui;
 
 /// <summary>A visual, interactive fan-curve editor built in code to match the glass widget.
 /// Drag points on a temperature-vs-% graph, add (double-click) or remove (right-click) them, watch

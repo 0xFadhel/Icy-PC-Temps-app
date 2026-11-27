@@ -1,4 +1,4 @@
-<Window x:Class="FanCtl.Gui.MainWindow"
+<Window x:Class="IcTmp.Gui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Icy PC Temps" Width="300" SizeToContent="Height"
@@ -151,6 +151,10 @@
               Background="#FF1C2A3C" Foreground="#E8F3FC" FontWeight="SemiBold"
               Style="{StaticResource ProfileBtn}" Click="BtnAutoDetect_Click"
               ToolTip="Scan this PC and build profiles for its fans"/>
+      <Button x:Name="BtnCalibrate" Content="&#9881;  Calibrate" Margin="0,6,0,2"
+              Background="#FF1C2A3C" Foreground="#E8F3FC" FontWeight="SemiBold"
+              Style="{StaticResource ProfileBtn}" Click="BtnCalibrate_Click"
+              ToolTip="Find each fan's lowest stable speed and set profile minimums"/>
 
       <TextBlock x:Name="TxtStatus" Text="starting&#8230;" Foreground="#6C8398" FontSize="11"
                  Margin="0,10,0,0" TextAlignment="Center"/>

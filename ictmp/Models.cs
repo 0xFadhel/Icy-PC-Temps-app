@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace FanCtl;
+namespace IcTmp;
 
 /// <summary>A single fan's rule inside a profile.</summary>
 public sealed class FanRule
@@ -61,7 +61,7 @@ public sealed class Profile
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Profile))]
 [JsonSerializable(typeof(AppConfig))]
-public partial class FanCtlJson : JsonSerializerContext
+public partial class IcTmpJson : JsonSerializerContext
 {
 }
 

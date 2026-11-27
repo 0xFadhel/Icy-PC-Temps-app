@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using LibreHardwareMonitor.Hardware;
 
-namespace FanCtl;
+namespace IcTmp;
 
 public enum PawnIoState { Running, Started, NotInstalled, FailedToStart }
 
@@ -223,9 +223,9 @@ public sealed class HardwareManager : IDisposable
 
         if (byName.Count > 1)
             throw new InvalidOperationException(
-                $"'{token}' matches {byName.Count} fans: {string.Join(", ", byName.Select(f => f.Name))}. Use the full id from 'fanctl list'.");
+                $"'{token}' matches {byName.Count} fans: {string.Join(", ", byName.Select(f => f.Name))}. Use the full id from 'ictmp list'.");
 
-        throw new InvalidOperationException($"No fan matches '{token}'. Run 'fanctl list' to see ids.");
+        throw new InvalidOperationException($"No fan matches '{token}'. Run 'ictmp list' to see ids.");
     }
 
     /// <summary>Resolve a temperature source by identifier or name substring. Returns null if none.</summary>

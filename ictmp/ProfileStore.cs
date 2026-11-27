@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 
-namespace FanCtl;
+namespace IcTmp;
 
 /// <summary>Loads/saves profiles (JSON files) and the active-profile config, next to the exe.</summary>
 public static class ProfileStore
@@ -30,7 +30,7 @@ public static class ProfileStore
         var path = PathFor(name);
         if (!File.Exists(path))
             throw new FileNotFoundException($"Profile '{name}' not found at {path}");
-        var profile = JsonSerializer.Deserialize(File.ReadAllText(path), FanCtlJson.Default.Profile)
+        var profile = JsonSerializer.Deserialize(File.ReadAllText(path), IcTmpJson.Default.Profile)
             ?? throw new InvalidDataException($"Profile '{name}' is empty or invalid.");
         if (string.IsNullOrWhiteSpace(profile.Name)) profile.Name = name;
         return profile;
@@ -39,7 +39,7 @@ public static class ProfileStore
     public static void Save(Profile profile)
     {
         EnsureDir();
-        File.WriteAllText(PathFor(profile.Name), JsonSerializer.Serialize(profile, FanCtlJson.Default.Profile));
+        File.WriteAllText(PathFor(profile.Name), JsonSerializer.Serialize(profile, IcTmpJson.Default.Profile));
     }
 
     public static AppConfig LoadConfig()
@@ -47,11 +47,11 @@ public static class ProfileStore
         if (!File.Exists(ConfigPath)) return new AppConfig();
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(ConfigPath), FanCtlJson.Default.AppConfig) ?? new AppConfig();
+            return JsonSerializer.Deserialize(File.ReadAllText(ConfigPath), IcTmpJson.Default.AppConfig) ?? new AppConfig();
         }
         catch { return new AppConfig(); }
     }
 
     public static void SaveConfig(AppConfig cfg) =>
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, FanCtlJson.Default.AppConfig));
+        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, IcTmpJson.Default.AppConfig));
 }

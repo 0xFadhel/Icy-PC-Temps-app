@@ -1,4 +1,4 @@
-namespace FanCtl.Gui;
+namespace IcTmp.Gui;
 
 public partial class App : System.Windows.Application
 {
@@ -7,7 +7,7 @@ public partial class App : System.Windows.Application
         // Never let an unexpected error kill the widget silently.
         DispatcherUnhandledException += (_, ex) =>
         {
-            System.Windows.MessageBox.Show(ex.Exception.Message, "fanctl widget");
+            System.Windows.MessageBox.Show(ex.Exception.Message, "ictmp widget");
             ex.Handled = true;
         };
         base.OnStartup(e);

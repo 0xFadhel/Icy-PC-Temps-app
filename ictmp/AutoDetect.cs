@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using LibreHardwareMonitor.Hardware;
 
-namespace FanCtl;
+namespace IcTmp;
 
 /// <summary>How a detected header was classified during a scan.</summary>
 public enum FanStatus
@@ -37,7 +37,7 @@ public sealed class DetectedFan
     };
 }
 
-/// <summary>A third-party fan-control service that can fight fanctl for the hardware.</summary>
+/// <summary>A third-party fan-control service that can fight ictmp for the hardware.</summary>
 public sealed class VendorService
 {
     public required string ServiceName { get; init; }

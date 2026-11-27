@@ -8,10 +8,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using FanCtl;
+using IcTmp;
 using WpfProgressBar = System.Windows.Controls.ProgressBar;
 
-namespace FanCtl.Gui;
+namespace IcTmp.Gui;
 
 public partial class MainWindow : Window
 {
@@ -98,7 +98,7 @@ public partial class MainWindow : Window
         try
         {
             // Take over from the console daemon if it's running (avoid two controllers).
-            foreach (var p in Process.GetProcessesByName("fanctl"))
+            foreach (var p in Process.GetProcessesByName("ictmp"))
                 try { p.Kill(); } catch { /* ignore */ }
 
             HardwareManager.EnsurePawnIo();
@@ -356,6 +356,24 @@ public partial class MainWindow : Window
             }
         }
         catch (Exception ex) { TxtStatus.Text = "auto-detect error: " + ex.Message; }
+        finally { _timer?.Start(); Tick(); }
+    }
+
+    private void BtnCalibrate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hw == null) return;
+        _timer?.Stop();   // calibration drives the fans directly; pause our control
+        try
+        {
+            var dlg = new CalibrationWindow(_hw) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _boost = false; BtnBoost.IsChecked = false;
+                if (_profile != null) LoadProfile(_profile.Name);   // pick up the new minimums
+                TxtStatus.Text = "Calibrated · min speeds applied";
+            }
+        }
+        catch (Exception ex) { TxtStatus.Text = "calibrate error: " + ex.Message; }
         finally { _timer?.Start(); Tick(); }
     }
 

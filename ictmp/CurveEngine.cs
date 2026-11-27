@@ -1,6 +1,6 @@
 using LibreHardwareMonitor.Hardware;
 
-namespace FanCtl;
+namespace IcTmp;
 
 /// <summary>Applies a profile's rules. In "run" mode it loops: read temps, interpolate curves,
 /// apply PWM % with hysteresis. On stop it releases controlled fans back to BIOS (safe fallback).</summary>

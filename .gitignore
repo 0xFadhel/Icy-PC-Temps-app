@@ -29,3 +29,6 @@ staging-*/
 
 # local scratch/work area (temp builds, icon generator, helper scripts)
 scratchpad/
+
+# personal profile art (avatar / banner) — not part of the app
+profile-art/

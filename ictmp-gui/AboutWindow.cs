@@ -11,7 +11,7 @@ using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
 using Point = System.Windows.Point;
 
-namespace FanCtl.Gui;
+namespace IcTmp.Gui;
 
 /// <summary>Small glass "About" dialog: app blurb plus clickable GitHub / website / email links.</summary>
 public sealed class AboutWindow : Window

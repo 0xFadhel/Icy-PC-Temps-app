@@ -1,5 +1,5 @@
 using System.Security.Principal;
-using FanCtl;
+using IcTmp;
 using LibreHardwareMonitor.Hardware;
 
 const string Version = AppInfo.Version;   // single source of truth (shared with the GUI/updater)
@@ -35,10 +35,11 @@ static int Run(string[] args)
         case "mode": return CmdMode(rest);
         case "profile": return CmdProfile(rest);
         case "run": return CmdRun(rest);
+        case "calibrate": return CmdCalibrate(rest);
         case "debug": return CmdDebug();
-        case "version": case "--version": Console.WriteLine("fanctl " + Version); return 0;
+        case "version": case "--version": Console.WriteLine("ictmp " + Version); return 0;
         default:
-            Console.Error.WriteLine($"Unknown command '{cmd}'. Try 'fanctl help'.");
+            Console.Error.WriteLine($"Unknown command '{cmd}'. Try 'ictmp help'.");
             return 2;
     }
 }
@@ -85,7 +86,7 @@ static int CmdTemps()
 
 static int CmdSet(string[] rest)
 {
-    if (rest.Length < 2) { Console.Error.WriteLine("Usage: fanctl set <fan> <percent|auto>"); return 2; }
+    if (rest.Length < 2) { Console.Error.WriteLine("Usage: ictmp set <fan> <percent|auto>"); return 2; }
     using var hw = Open();
     var fan = hw.ResolveFan(rest[0]);
     if (rest[1].Equals("auto", StringComparison.OrdinalIgnoreCase))
@@ -120,7 +121,7 @@ static int CmdReset(string[] rest)
 
 static int CmdMode(string[] rest)
 {
-    if (rest.Length < 1) { Console.Error.WriteLine("Usage: fanctl mode <fan> <dc|pwm|show>"); return 2; }
+    if (rest.Length < 1) { Console.Error.WriteLine("Usage: ictmp mode <fan> <dc|pwm|show>"); return 2; }
     using var hw = Open();
     var fan = hw.ResolveFan(rest[0]);
     string action = rest.Length > 1 ? rest[1].ToLowerInvariant() : "show";
@@ -143,7 +144,7 @@ static int CmdMode(string[] rest)
 
 static int CmdProfile(string[] rest)
 {
-    if (rest.Length == 0) { Console.Error.WriteLine("Usage: fanctl profile <list|show|apply|init|active> ..."); return 2; }
+    if (rest.Length == 0) { Console.Error.WriteLine("Usage: ictmp profile <list|show|apply|init|active> ..."); return 2; }
     string sub = rest[0].ToLowerInvariant();
     string[] a = rest.Skip(1).ToArray();
 
@@ -153,7 +154,7 @@ static int CmdProfile(string[] rest)
         {
             var names = ProfileStore.ListNames().ToList();
             var active = ProfileStore.LoadConfig().ActiveProfile;
-            if (names.Count == 0) { Console.WriteLine("No profiles yet. Create one with: fanctl profile init <name>"); return 0; }
+            if (names.Count == 0) { Console.WriteLine("No profiles yet. Create one with: ictmp profile init <name>"); return 0; }
             foreach (var n in names)
                 Console.WriteLine((n == active ? "* " : "  ") + n);
             Console.WriteLine("\n* = active");
@@ -161,7 +162,7 @@ static int CmdProfile(string[] rest)
         }
         case "show":
         {
-            if (a.Length < 1) { Console.Error.WriteLine("Usage: fanctl profile show <name>"); return 2; }
+            if (a.Length < 1) { Console.Error.WriteLine("Usage: ictmp profile show <name>"); return 2; }
             Console.WriteLine(File.ReadAllText(ProfileStore.PathFor(a[0])));
             return 0;
         }
@@ -177,12 +178,12 @@ static int CmdProfile(string[] rest)
         }
         case "init":
         {
-            if (a.Length < 1) { Console.Error.WriteLine("Usage: fanctl profile init <name>"); return 2; }
+            if (a.Length < 1) { Console.Error.WriteLine("Usage: ictmp profile init <name>"); return 2; }
             return CmdProfileInit(a[0]);
         }
         case "apply":
         {
-            if (a.Length < 1) { Console.Error.WriteLine("Usage: fanctl profile apply <name>"); return 2; }
+            if (a.Length < 1) { Console.Error.WriteLine("Usage: ictmp profile apply <name>"); return 2; }
             return CmdProfileApply(a[0]);
         }
         default:
@@ -230,7 +231,7 @@ static int CmdProfileInit(string name)
     ProfileStore.Save(profile);
     Console.WriteLine($"Created {ProfileStore.PathFor(name)}");
     Console.WriteLine($"  {fans.Count} fan(s), curve source = \"{cpuSrc?.Name ?? "(none found)"}\".");
-    Console.WriteLine("Edit it, then:  fanctl profile apply " + name + "   or   fanctl run --profile " + name);
+    Console.WriteLine("Edit it, then:  ictmp profile apply " + name + "   or   ictmp run --profile " + name);
     return 0;
 }
 
@@ -243,7 +244,7 @@ static int CmdProfileApply(string name)
     foreach (var line in engine.Tick()) Console.WriteLine("  " + line);
     var cfg = ProfileStore.LoadConfig(); cfg.ActiveProfile = name; ProfileStore.SaveConfig(cfg);
     Console.WriteLine($"\nApplied '{name}' once and set it active.");
-    Console.WriteLine("For continuous curve tracking, run:  fanctl run --profile " + name);
+    Console.WriteLine("For continuous curve tracking, run:  ictmp run --profile " + name);
     return 0;
 }
 
@@ -304,9 +305,39 @@ static int CmdRun(string[] rest)
     return 0;
 }
 
+static int CmdCalibrate(string[] rest)
+{
+    using var hw = Open();
+    if (hw.Fans().Count == 0) { Console.Error.WriteLine("No controllable fans (are you elevated?)."); return 1; }
+    bool apply = rest.Any(a => a.Equals("--apply", StringComparison.OrdinalIgnoreCase));
+
+    Console.WriteLine("Calibrating — each fan spins up, then steps down to find its lowest stable speed.");
+    Console.WriteLine("Fans will get loud for a bit. Please wait…\n");
+    var results = Calibration.Run(hw, (i, total, name) => Console.WriteLine($"  [{i}/{total}] {name} …"));
+
+    Console.WriteLine();
+    Console.WriteLine($"{"FAN",-18} RESULT");
+    Console.WriteLine(new string('-', 54));
+    foreach (var r in results)
+        Console.WriteLine($"{Trunc(r.Name, 18),-18} {r.StatusText}");
+
+    if (apply)
+    {
+        var backup = Calibration.ApplyMinPercents(results, hw);
+        Console.WriteLine(backup != null
+            ? $"\nApplied min speeds to all profiles. Backup: {backup}"
+            : "\nNothing to apply (no fans measured).");
+    }
+    else
+    {
+        Console.WriteLine("\nRe-run with '--apply' to write these minimums into your profiles.");
+    }
+    return 0;
+}
+
 static int CmdDebug()
 {
-    Console.WriteLine($"fanctl debug  |  Admin: {IsAdmin()}");
+    Console.WriteLine($"ictmp debug  |  Admin: {IsAdmin()}");
 
     // Ring-0 driver status via reflection into LHM internals.
     try
@@ -398,25 +429,26 @@ static string Trunc(string s, int n) => s.Length <= n ? s : s[..(n - 1)] + "…"
 
 static void PrintHelp()
 {
-    Console.WriteLine($@"fanctl {Version} — motherboard fan control (NCT6798D / LibreHardwareMonitor)
+    Console.WriteLine($@"ictmp {Version} — motherboard fan control (NCT6798D / LibreHardwareMonitor)
 
 USAGE
-  fanctl list                     Show controllable fans: RPM, PWM %, control state
-  fanctl temps                    Show temperature sensors (use as curve sources)
-  fanctl set <fan> <pct|auto>     Set a fan to a fixed % (or 'auto' = back to BIOS)
-  fanctl reset [fan|all]          Release fan(s) to BIOS automatic control
-  fanctl mode <fan> <dc|pwm|show> Drive mode (see README — BIOS-level on this board)
+  ictmp list                     Show controllable fans: RPM, PWM %, control state
+  ictmp temps                    Show temperature sensors (use as curve sources)
+  ictmp set <fan> <pct|auto>     Set a fan to a fixed % (or 'auto' = back to BIOS)
+  ictmp reset [fan|all]          Release fan(s) to BIOS automatic control
+  ictmp mode <fan> <dc|pwm|show> Drive mode (see README — BIOS-level on this board)
 
-  fanctl profile list             List saved profiles (* = active)
-  fanctl profile init <name>      Generate a starter profile from your current fans
-  fanctl profile show <name>      Print a profile's JSON
-  fanctl profile apply <name>     Apply a profile once, set it active
-  fanctl profile active [name]    Get or set the active profile
+  ictmp profile list             List saved profiles (* = active)
+  ictmp profile init <name>      Generate a starter profile from your current fans
+  ictmp profile show <name>      Print a profile's JSON
+  ictmp profile apply <name>     Apply a profile once, set it active
+  ictmp profile active [name]    Get or set the active profile
 
-  fanctl run [--profile <name>]   Daemon: track temperature curves continuously
+  ictmp run [--profile <name>]   Daemon: track temperature curves continuously
             [--interval <ms>] [--once] [--keep-on-exit]
+  ictmp calibrate [--apply]      Find each fan's lowest stable speed (set profile minimums)
 
-<fan> = an ID from 'fanctl list' (e.g. nct6798d/control/1) or a unique name substring.
-Profiles live in the 'profiles' folder next to fanctl.exe (plain JSON — edit freely).
+<fan> = an ID from 'ictmp list' (e.g. nct6798d/control/1) or a unique name substring.
+Profiles live in the 'profiles' folder next to ictmp.exe (plain JSON — edit freely).
 Must run elevated (the exe requests admin automatically).");
 }

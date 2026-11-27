@@ -5,9 +5,9 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>fanctl</AssemblyName>
-    <RootNamespace>FanCtl</RootNamespace>
-    <Version>1.2.3</Version>
+    <AssemblyName>ictmp</AssemblyName>
+    <RootNamespace>IcTmp</RootNamespace>
+    <Version>1.2.4</Version>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

@@ -7,9 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>fanctl-gui</AssemblyName>
-    <RootNamespace>FanCtl.Gui</RootNamespace>
-    <Version>1.2.3</Version>
+    <AssemblyName>ictmp-gui</AssemblyName>
+    <RootNamespace>IcTmp.Gui</RootNamespace>
+    <Version>1.2.4</Version>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -36,12 +36,13 @@
 
   <!-- Reuse the exact same engine as the CLI -->
   <ItemGroup>
-    <Compile Include="..\fanctl\Hardware.cs" Link="Shared\Hardware.cs" />
-    <Compile Include="..\fanctl\CurveEngine.cs" Link="Shared\CurveEngine.cs" />
-    <Compile Include="..\fanctl\Models.cs" Link="Shared\Models.cs" />
-    <Compile Include="..\fanctl\ProfileStore.cs" Link="Shared\ProfileStore.cs" />
-    <Compile Include="..\fanctl\AutoDetect.cs" Link="Shared\AutoDetect.cs" />
-    <Compile Include="..\fanctl\AppInfo.cs" Link="Shared\AppInfo.cs" />
+    <Compile Include="..\ictmp\Hardware.cs" Link="Shared\Hardware.cs" />
+    <Compile Include="..\ictmp\CurveEngine.cs" Link="Shared\CurveEngine.cs" />
+    <Compile Include="..\ictmp\Models.cs" Link="Shared\Models.cs" />
+    <Compile Include="..\ictmp\ProfileStore.cs" Link="Shared\ProfileStore.cs" />
+    <Compile Include="..\ictmp\AutoDetect.cs" Link="Shared\AutoDetect.cs" />
+    <Compile Include="..\ictmp\Calibration.cs" Link="Shared\Calibration.cs" />
+    <Compile Include="..\ictmp\AppInfo.cs" Link="Shared\AppInfo.cs" />
   </ItemGroup>
 
 </Project>

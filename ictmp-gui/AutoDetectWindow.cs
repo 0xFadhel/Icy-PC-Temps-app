@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using FanCtl;
+using IcTmp;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using Color = System.Windows.Media.Color;
@@ -13,7 +13,7 @@ using Orientation = System.Windows.Controls.Orientation;
 using FontFamily = System.Windows.Media.FontFamily;
 using Point = System.Windows.Point;
 
-namespace FanCtl.Gui;
+namespace IcTmp.Gui;
 
 /// <summary>Scans the current machine, shows what it found (fans, temp source, conflicting vendor
 /// software), and on Apply writes fresh profiles and disables the services the user confirms.
@@ -171,7 +171,7 @@ public sealed class AutoDetectWindow : Window
         {
             _body.Children.Add(new TextBlock
             {
-                Text = "These can override fanctl. Tick the ones to disable:",
+                Text = "These can override ictmp. Tick the ones to disable:",
                 Foreground = B("#C4D6E4"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(2, 0, 0, 5),
             });
