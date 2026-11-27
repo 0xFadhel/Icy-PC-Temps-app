@@ -146,14 +146,21 @@ public partial class MainWindow : Window
     {
         FansPanel.Children.Clear();
         _rows.Clear();
-        foreach (var fan in _engine!.ManagedFans)
+        foreach (var (fan, rule) in _engine!.Bindings)
         {
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 7) };
+            var row = new Grid
+            {
+                Margin = new Thickness(0, 0, 0, 7),
+                Background = System.Windows.Media.Brushes.Transparent, // whole row hit-testable
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Click to edit this fan's curve"
+            };
             row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var line = new Grid();
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var nameTb = new TextBlock
@@ -163,6 +170,15 @@ public partial class MainWindow : Window
                 FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
+            var pencil = new TextBlock
+            {
+                Text = "✎",   // ✎ edit hint
+                Foreground = B("#4A6378"),
+                FontSize = 11,
+                Margin = new Thickness(6, 0, 8, 0),
+                VerticalAlignment = System.Windows.VerticalAlignment.Bottom
+            };
+            Grid.SetColumn(pencil, 1);
             var valTb = new TextBlock
             {
                 Foreground = B("#B8CCDA"),
@@ -170,8 +186,9 @@ public partial class MainWindow : Window
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
                 VerticalAlignment = System.Windows.VerticalAlignment.Bottom
             };
-            Grid.SetColumn(valTb, 1);
+            Grid.SetColumn(valTb, 2);
             line.Children.Add(nameTb);
+            line.Children.Add(pencil);
             line.Children.Add(valTb);
             Grid.SetRow(line, 0);
             row.Children.Add(line);
@@ -189,9 +206,32 @@ public partial class MainWindow : Window
             Grid.SetRow(bar, 1);
             row.Children.Add(bar);
 
+            row.MouseEnter += (_, _) => { row.Background = B("#163A6AA0"); pencil.Foreground = B("#7FE3FF"); };
+            row.MouseLeave += (_, _) => { row.Background = System.Windows.Media.Brushes.Transparent; pencil.Foreground = B("#4A6378"); };
+            var r = rule; var f = fan;
+            row.MouseLeftButtonUp += (_, _) => OpenCurveEditor(r, f);
+
             FansPanel.Children.Add(row);
             _rows[fan.Id] = (valTb, bar);
         }
+    }
+
+    private void OpenCurveEditor(FanRule rule, FanInfo fan)
+    {
+        if (_hw == null || _profile == null) return;
+        try
+        {
+            var dlg = new CurveEditorWindow(_hw, _profile, rule, fan) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                var name = _profile.Name;    // editor saved to disk — reload to rebind the engine
+                _boost = false; BtnBoost.IsChecked = false;
+                LoadProfile(name);
+                Tick();
+                TxtStatus.Text = $"Saved curve · {fan.Name}";
+            }
+        }
+        catch (Exception ex) { TxtStatus.Text = "curve editor error: " + ex.Message; }
     }
 
     private void Tick()

@@ -139,6 +139,11 @@ public sealed class CurveEngine
     /// <summary>The fans this engine is managing (resolved from the profile). For GUI display/boost.</summary>
     public IReadOnlyList<FanInfo> ManagedFans => _bindings.Select(b => b.Fan).ToList();
 
+    /// <summary>The resolved (fan, rule) pairs — lets the GUI open a curve editor for a fan's rule.
+    /// Editing the returned rule mutates the live profile; re-bind to apply.</summary>
+    public IReadOnlyList<(FanInfo Fan, FanRule Rule)> Bindings =>
+        _bindings.Select(b => (b.Fan, b.Rule)).ToList();
+
     /// <summary>Force every managed fan to a fixed percent (used by the widget's BOOST).</summary>
     public void SetAll(double percent)
     {
