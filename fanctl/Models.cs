@@ -50,14 +50,19 @@ public sealed class Profile
     public string? Description { get; set; }
     public int UpdateIntervalMs { get; set; } = 2000;
     public List<FanRule> Controls { get; set; } = new();
+}
 
-    public static readonly JsonSerializerOptions JsonOpts = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter() },
-    };
+/// <summary>Compile-time (source-generated) JSON for profiles — reflection-free, faster to start,
+/// and trim/AOT-safe. Replaces the old runtime JsonSerializerOptions.</summary>
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Profile))]
+[JsonSerializable(typeof(AppConfig))]
+public partial class FanCtlJson : JsonSerializerContext
+{
 }
 
 /// <summary>Persisted app state (which profile is "active").</summary>

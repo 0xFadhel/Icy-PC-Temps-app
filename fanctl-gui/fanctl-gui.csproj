@@ -14,6 +14,9 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Precompile to native (ReadyToRun) for faster logon startup; Dynamic PGO is on by default -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <TieredCompilation>true</TieredCompilation>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF needs real culture data (ICU); InvariantGlobalization breaks the ComboBox. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

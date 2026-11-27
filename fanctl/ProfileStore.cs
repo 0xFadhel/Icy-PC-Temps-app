@@ -30,7 +30,7 @@ public static class ProfileStore
         var path = PathFor(name);
         if (!File.Exists(path))
             throw new FileNotFoundException($"Profile '{name}' not found at {path}");
-        var profile = JsonSerializer.Deserialize<Profile>(File.ReadAllText(path), Profile.JsonOpts)
+        var profile = JsonSerializer.Deserialize(File.ReadAllText(path), FanCtlJson.Default.Profile)
             ?? throw new InvalidDataException($"Profile '{name}' is empty or invalid.");
         if (string.IsNullOrWhiteSpace(profile.Name)) profile.Name = name;
         return profile;
@@ -39,7 +39,7 @@ public static class ProfileStore
     public static void Save(Profile profile)
     {
         EnsureDir();
-        File.WriteAllText(PathFor(profile.Name), JsonSerializer.Serialize(profile, Profile.JsonOpts));
+        File.WriteAllText(PathFor(profile.Name), JsonSerializer.Serialize(profile, FanCtlJson.Default.Profile));
     }
 
     public static AppConfig LoadConfig()
@@ -47,11 +47,11 @@ public static class ProfileStore
         if (!File.Exists(ConfigPath)) return new AppConfig();
         try
         {
-            return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(ConfigPath), Profile.JsonOpts) ?? new AppConfig();
+            return JsonSerializer.Deserialize(File.ReadAllText(ConfigPath), FanCtlJson.Default.AppConfig) ?? new AppConfig();
         }
         catch { return new AppConfig(); }
     }
 
     public static void SaveConfig(AppConfig cfg) =>
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, Profile.JsonOpts));
+        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, FanCtlJson.Default.AppConfig));
 }

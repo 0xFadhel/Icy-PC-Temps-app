@@ -58,6 +58,7 @@ public sealed class HardwareManager : IDisposable
         EnsurePawnIo();          // motherboard (Super-IO) + CPU MSR access needs the PawnIO driver running
         _computer.Open();
         _opened = true;
+        _sensors = null;         // (re)discovered — drop any cached sensor list
         Update(); // prime values
 
         // LHM occasionally misses the Super-I/O chip if PawnIO wasn't fully ready at Open time,
@@ -69,6 +70,7 @@ public sealed class HardwareManager : IDisposable
             EnsurePawnIo();
             Thread.Sleep(500);
             _computer.Open();
+            _sensors = null;     // re-discovered after reopen — rebuild on next access
             Update();
         }
     }
@@ -130,11 +132,19 @@ public sealed class HardwareManager : IDisposable
         foreach (var sub in hw.SubHardware) UpdateRecursive(sub);
     }
 
-    private IEnumerable<(IHardware Hw, ISensor Sensor)> AllSensors()
+    // The set of sensors is fixed once the hardware is opened — only their .Value changes on Update().
+    // So we walk the tree once and reuse the list; this turns several full tree-walks per tick
+    // (fans + temps + loads) into cheap list scans. Invalidated whenever the Computer re-opens.
+    private List<(IHardware Hw, ISensor Sensor)>? _sensors;
+
+    private List<(IHardware Hw, ISensor Sensor)> AllSensors()
     {
+        if (_sensors is { } cached) return cached;
+        var list = new List<(IHardware, ISensor)>();
         foreach (var hw in _computer.Hardware)
             foreach (var pair in Walk(hw))
-                yield return pair;
+                list.Add(pair);
+        return _sensors = list;
     }
 
     private static IEnumerable<(IHardware, ISensor)> Walk(IHardware hw)
