@@ -1,0 +1,25 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+*.user
+.vs/
+
+# Published binaries — shipped as GitHub Release assets, not committed
+dist/*.exe
+dist/*.pdb
+dist/*.dll
+
+# Runtime state / user-specific data
+dist/config.json
+dist/widget-pos.json
+dist/profiles/
+
+# Local build config (machine-specific paths)
+nuget.config
+
+# Misc
+*.log
+Thumbs.db
+
+# runtime outputs from helper scripts
+dist/gaming/*-report.txt

@@ -1,0 +1,536 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FanCtl;
+using WpfProgressBar = System.Windows.Controls.ProgressBar;
+
+namespace FanCtl.Gui;
+
+public partial class MainWindow : Window
+{
+    private HardwareManager? _hw;
+    private CurveEngine? _engine;
+    private Profile? _profile;
+    private DispatcherTimer? _timer;
+    private bool _boost;
+    private System.Windows.Forms.NotifyIcon? _tray;
+
+    private readonly Dictionary<string, (TextBlock val, WpfProgressBar bar)> _rows = new();
+    private readonly Dictionary<string, System.Windows.Controls.Button> _profileButtons = new();
+    private Gauge? _gCpu, _gGpu, _gRam;
+    private static string PosFile => Path.Combine(ProfileStore.BaseDir, "widget-pos.json");
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Closed += OnClosed;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        try { EnableGlassBlur(); } catch { /* cosmetic only; translucent fill still looks glassy */ }
+    }
+
+    // Windows "blur behind": frosts whatever is under the translucent card (desktop/windows),
+    // giving the Apple-glass look. Gracefully degrades to plain translucency if the OS refuses.
+    private void EnableGlassBlur()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var accent = new AccentPolicy { AccentState = 3 }; // ACCENT_ENABLE_BLURBEHIND
+        int size = Marshal.SizeOf(accent);
+        IntPtr ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(accent, ptr, false);
+            var data = new WindowCompositionAttributeData { Attribute = 19, Data = ptr, SizeOfData = size };
+            SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally { Marshal.FreeHGlobal(ptr); }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AccentPolicy { public int AccentState; public int AccentFlags; public int GradientColor; public int AnimationId; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowCompositionAttributeData { public int Attribute; public IntPtr Data; public int SizeOfData; }
+
+    private void OnLoaded(object? sender, RoutedEventArgs e)
+    {
+        PlaceWindow();
+        SetupTray();
+
+        try
+        {
+            // Take over from the console daemon if it's running (avoid two controllers).
+            foreach (var p in Process.GetProcessesByName("fanctl"))
+                try { p.Kill(); } catch { /* ignore */ }
+
+            HardwareManager.EnsurePawnIo();
+            _hw = new HardwareManager();
+            _hw.Open();
+
+            var names = ProfileStore.ListNames().ToList();
+            if (names.Count == 0) names = new() { "Balanced" };
+            var active = ProfileStore.LoadConfig().ActiveProfile;
+            if (active == null || !names.Contains(active)) active = names[0];
+            LoadProfile(active);
+            BuildProfileButtons(names, active);
+
+            _gCpu = new Gauge("CPU");
+            _gGpu = new Gauge("GPU");
+            _gRam = new Gauge("RAM");
+            GaugesHost.Children.Add(_gCpu.Root);
+            GaugesHost.Children.Add(_gGpu.Root);
+            GaugesHost.Children.Add(_gRam.Root);
+        }
+        catch (Exception ex)
+        {
+            TxtStatus.Text = "init failed: " + ex.Message;
+            return;
+        }
+
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2000) };
+        _timer.Tick += (_, _) => Tick();
+        _timer.Start();
+        Tick();
+    }
+
+    private void LoadProfile(string name)
+    {
+        _profile = ProfileStore.Load(name);
+        _engine = new CurveEngine(_hw!, _profile);
+        _engine.Bind();
+        BuildFanRows();
+        var cfg = ProfileStore.LoadConfig();
+        cfg.ActiveProfile = name;
+        ProfileStore.SaveConfig(cfg);
+    }
+
+    private void BuildFanRows()
+    {
+        FansPanel.Children.Clear();
+        _rows.Clear();
+        foreach (var fan in _engine!.ManagedFans)
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 7) };
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var nameTb = new TextBlock
+            {
+                Text = fan.Name,
+                Foreground = B("#C4D6E4"),
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            var valTb = new TextBlock
+            {
+                Foreground = B("#B8CCDA"),
+                FontSize = 12,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                VerticalAlignment = System.Windows.VerticalAlignment.Bottom
+            };
+            Grid.SetColumn(valTb, 1);
+            line.Children.Add(nameTb);
+            line.Children.Add(valTb);
+            Grid.SetRow(line, 0);
+            row.Children.Add(line);
+
+            var bar = new WpfProgressBar
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Height = 4,
+                Margin = new Thickness(0, 3, 0, 0),
+                Foreground = B("#5AC8FA"),
+                Background = B("#1C2A38"),
+                BorderThickness = new Thickness(0)
+            };
+            Grid.SetRow(bar, 1);
+            row.Children.Add(bar);
+
+            FansPanel.Children.Add(row);
+            _rows[fan.Id] = (valTb, bar);
+        }
+    }
+
+    private void Tick()
+    {
+        if (_hw == null || _engine == null) return;
+        try
+        {
+            if (_boost) { _hw.Update(); _engine.SetAll(100); }
+            else { _engine.Tick(); }
+
+            double? cpu = _hw.ResolveTemp("CPU Package")?.Value;
+            double? gpu = _hw.ResolveTemp("GPU Core")?.Value;
+            double? cpuLoad = _hw.CpuLoad();
+            double? gpuLoad = _hw.GpuLoad();
+            double? ramLoad = _hw.RamLoad();
+
+            _gCpu?.Set(cpuLoad, LevelColor(cpuLoad), cpu is double ct ? $"{ct:F0}°" : null);
+            _gGpu?.Set(gpuLoad, LevelColor(gpuLoad), gpu is double gt ? $"{gt:F0}°" : null);
+            _gRam?.Set(ramLoad, LevelColor(ramLoad), null);
+
+            var fans = _hw.Fans().GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
+            bool pumpOk = true;
+            foreach (var kv in _rows)
+            {
+                if (!fans.TryGetValue(kv.Key, out var f)) continue;
+                double pct = f.Percent ?? 0;
+                kv.Value.bar.Value = pct;
+                kv.Value.val.Text = f.RpmValue is double r && r > 0
+                    ? $"{pct:F0}%   {r:F0} rpm"
+                    : $"{pct:F0}%";
+                kv.Value.bar.Foreground = _boost ? B("#FF7A4A") : B("#5AC8FA");
+            }
+
+            TxtStatus.Text = _boost
+                ? "BOOST — all fans at 100%"
+                : $"{_profile?.Name}  ·  {(cpu is double c ? c.ToString("F0") + "°C" : "")}  ·  live";
+            _ = pumpOk;
+        }
+        catch (Exception ex)
+        {
+            TxtStatus.Text = "err: " + ex.Message;
+        }
+    }
+
+    /// <summary>Gauge ring/value color by utilization level: icy cyan when calm, warming to
+    /// amber/red as it gets busy.</summary>
+    private static System.Windows.Media.Brush LevelColor(double? pct) => pct switch
+    {
+        null => B("#3C4A5A"),
+        >= 90 => B("#FF6B6B"),   // hot — red
+        >= 72 => B("#FFC14D"),   // busy — amber
+        >= 45 => B("#5AB8F5"),   // moderate — sky blue
+        _ => B("#66E3EE"),       // calm — icy cyan
+    };
+
+    // ---- UI events ----
+
+    private void BuildProfileButtons(List<string> names, string active)
+    {
+        ProfilesBar.Children.Clear();
+        _profileButtons.Clear();
+        foreach (var name in names)
+        {
+            var btn = new System.Windows.Controls.Button
+            {
+                Content = name,
+                Style = (Style)Resources["ProfileBtn"],
+                Margin = new Thickness(2, 0, 2, 0),
+                Tag = name
+            };
+            btn.Click += ProfileBtn_Click;
+            ProfilesBar.Children.Add(btn);
+            _profileButtons[name] = btn;
+        }
+        HighlightActive(active);
+    }
+
+    private void ProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hw == null || sender is not System.Windows.Controls.Button b || b.Tag is not string name) return;
+        try
+        {
+            LoadProfile(name);
+            _boost = false; BtnBoost.IsChecked = false;
+            HighlightActive(name);
+            Tick();
+        }
+        catch (Exception ex) { TxtStatus.Text = "profile error: " + ex.Message; }
+    }
+
+    private void HighlightActive(string name)
+    {
+        foreach (var kv in _profileButtons)
+        {
+            bool on = kv.Key == name;
+            kv.Value.Background = on ? B("#D92F93DE") : B("#40223A52");
+            kv.Value.Foreground = on ? B("#FFFFFF") : B("#BFD6E6");
+        }
+    }
+
+    private void BtnBoost_Click(object sender, RoutedEventArgs e)
+    {
+        _boost = BtnBoost.IsChecked == true;
+        Tick();
+    }
+
+    private void BtnAutoDetect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hw == null) return;
+        _timer?.Stop();   // pause control so the scan has exclusive hardware access
+        try
+        {
+            var dlg = new AutoDetectWindow(_hw) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _boost = false;
+                BtnBoost.IsChecked = false;
+                var names = ProfileStore.ListNames().ToList();
+                if (names.Count == 0) names = new() { "Balanced" };
+                var active = names.Contains("Balanced") ? "Balanced" : names[0];
+                LoadProfile(active);
+                BuildProfileButtons(names, active);
+                TxtStatus.Text = "Auto-Detect applied · " + active;
+            }
+        }
+        catch (Exception ex) { TxtStatus.Text = "auto-detect error: " + ex.Message; }
+        finally { _timer?.Start(); Tick(); }
+    }
+
+    private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            try { DragMove(); } catch { /* not draggable right now */ }
+            SavePosition();
+        }
+    }
+
+    private void BtnAbout_Click(object sender, RoutedEventArgs e) => ShowAbout();
+
+    private void ShowAbout()
+    {
+        try { new AboutWindow { Owner = IsVisible ? this : null }.ShowDialog(); }
+        catch { /* ignore */ }
+    }
+
+    private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+
+    // ---- tray ----
+
+    private void SetupTray()
+    {
+        _tray = new System.Windows.Forms.NotifyIcon
+        {
+            Visible = true,
+            Text = "Icy PC Temps",
+            Icon = System.Drawing.SystemIcons.Application
+        };
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Show", null, (_, _) => ShowWidget());
+        menu.Items.Add("About", null, (_, _) => ShowAbout());
+        menu.Items.Add("Exit (fans → BIOS)", null, (_, _) => Close());
+        _tray.ContextMenuStrip = menu;
+        _tray.DoubleClick += (_, _) => ShowWidget();
+    }
+
+    private void ShowWidget()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Topmost = true;
+        Activate();
+    }
+
+    // ---- placement persistence ----
+
+    private void PlaceWindow()
+    {
+        try
+        {
+            if (File.Exists(PosFile))
+            {
+                var pos = JsonSerializer.Deserialize<WinPos>(File.ReadAllText(PosFile));
+                if (pos != null && pos.W > 0)
+                {
+                    Left = pos.Left; Top = pos.Top;
+                    return;
+                }
+            }
+        }
+        catch { /* fall through to default */ }
+
+        // Default: right edge of the secondary monitor (or primary if only one).
+        try
+        {
+            var src = PresentationSource.FromVisual(this);
+            double scale = src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            if (scale <= 0) scale = 1.0;
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            var screen = screens.FirstOrDefault(s => !s.Primary) ?? System.Windows.Forms.Screen.PrimaryScreen!;
+            var wa = screen.WorkingArea;
+            Left = (wa.Right / scale) - Width - 16;
+            Top = (wa.Top / scale) + 70;
+        }
+        catch { Left = 40; Top = 40; }
+    }
+
+    private void SavePosition()
+    {
+        try { File.WriteAllText(PosFile, JsonSerializer.Serialize(new WinPos { Left = Left, Top = Top, W = Width })); }
+        catch { /* ignore */ }
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _timer?.Stop();
+        SavePosition();
+        try { _engine?.ReleaseAll(); } catch { /* ignore */ }
+        _hw?.Dispose();
+        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    private static System.Windows.Media.Brush B(string hex) =>
+        (System.Windows.Media.Brush)new BrushConverter().ConvertFromString(hex)!;
+
+    private sealed class WinPos { public double Left { get; set; } public double Top { get; set; } public double W { get; set; } }
+}
+
+/// <summary>A small radial arc gauge: a 270° track with a colored value arc, a big % in the
+/// middle, an optional sub-caption (e.g. temperature), and a label underneath. Built in code so
+/// the value arc can be re-drawn each tick.</summary>
+internal sealed class Gauge
+{
+    private const double Size = 88;
+    private const double Stroke = 9;
+    private const double StartAngle = 135;   // bottom-left; sweep clockwise with a gap at the bottom
+    private const double SweepFull = 270;
+    private static readonly System.Windows.Point C = new(Size / 2, Size / 2);
+    private static readonly double R = (Size - Stroke) / 2 - 1;
+
+    public Grid Root { get; }
+    private readonly System.Windows.Shapes.Path _value;
+    private readonly TextBlock _center;
+    private readonly TextBlock _sub;
+
+    public Gauge(string label)
+    {
+        var track = new System.Windows.Shapes.Path
+        {
+            Stroke = Brush("#243545"),
+            StrokeThickness = Stroke,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            Data = Arc(StartAngle, StartAngle + SweepFull)
+        };
+        _value = new System.Windows.Shapes.Path
+        {
+            Stroke = Brush("#4FC3F7"),
+            StrokeThickness = Stroke,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+
+        _center = new TextBlock
+        {
+            Text = "--",
+            Foreground = Brush("#8DA2B4"),
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        _sub = new TextBlock
+        {
+            Foreground = Brush("#9FC0D6"),
+            FontSize = 11,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 7)
+        };
+
+        var disc = new System.Windows.Shapes.Ellipse
+        {
+            Width = Size - 2 * Stroke - 10,
+            Height = Size - 2 * Stroke - 10,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            Stroke = Brush("#1EFFFFFF"),
+            StrokeThickness = 1,
+            Fill = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Col("#22FFFFFF"), 0),
+                    new GradientStop(Col("#08FFFFFF"), 0.45),
+                    new GradientStop(Col("#00A8D8FF"), 1)
+                },
+                new System.Windows.Point(0.3, 0), new System.Windows.Point(0.7, 1))
+        };
+
+        var box = new Grid { Width = Size, Height = Size };
+        box.Children.Add(track);
+        box.Children.Add(_value);
+        box.Children.Add(disc);
+        box.Children.Add(_center);
+        box.Children.Add(_sub);
+
+        var lbl = new TextBlock
+        {
+            Text = label,
+            Foreground = Brush("#8FA7BB"),
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+
+        var stack = new StackPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+        stack.Children.Add(box);
+        stack.Children.Add(lbl);
+        Root = new Grid();
+        Root.Children.Add(stack);
+    }
+
+    public void Set(double? pct, System.Windows.Media.Brush color, string? sub)
+    {
+        if (pct is double p && p > 0)
+        {
+            double f = Math.Clamp(p, 0, 100) / 100.0;
+            _value.Data = Arc(StartAngle, StartAngle + SweepFull * f);
+            _value.Stroke = color;
+            _center.Text = $"{p:F0}%";
+            _center.Foreground = Brush("#EAF6FF");
+        }
+        else
+        {
+            _value.Data = Geometry.Empty;
+            _center.Text = "--";
+            _center.Foreground = Brush("#5B7183");
+        }
+        _sub.Text = sub ?? "";
+    }
+
+    private static PathGeometry Arc(double a0, double a1)
+    {
+        var fig = new PathFigure { StartPoint = OnCircle(a0), IsClosed = false };
+        fig.Segments.Add(new ArcSegment(OnCircle(a1), new System.Windows.Size(R, R), 0,
+            (a1 - a0) > 180, SweepDirection.Clockwise, true));
+        var g = new PathGeometry();
+        g.Figures.Add(fig);
+        return g;
+    }
+
+    private static System.Windows.Point OnCircle(double angleDeg)
+    {
+        double rad = angleDeg * Math.PI / 180.0;
+        return new System.Windows.Point(C.X + R * Math.Cos(rad), C.Y + R * Math.Sin(rad));
+    }
+
+    private static System.Windows.Media.Brush Brush(string hex) =>
+        (System.Windows.Media.Brush)new BrushConverter().ConvertFromString(hex)!;
+
+    private static System.Windows.Media.Color Col(string hex) =>
+        (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex)!;
+}
