@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>fanctl-gui</AssemblyName>
     <RootNamespace>FanCtl.Gui</RootNamespace>
-    <Version>1.2.1</Version>
+    <Version>1.2.2</Version>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -21,7 +21,14 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF needs real culture data (ICU); InvariantGlobalization breaks the ComboBox. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Icy snowflake icon: stamped on the exe (Explorer/taskbar/alt-tab) and embedded as a
+         WPF resource so the window + tray can load it crisply at runtime. -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />

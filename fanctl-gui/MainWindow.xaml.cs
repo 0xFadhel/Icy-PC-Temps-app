@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using FanCtl;
 using WpfProgressBar = System.Windows.Controls.ProgressBar;
@@ -29,8 +30,32 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TrySetWindowIcon();   // alt-tab / window icon (title bar is hidden, but shells still use it)
         Loaded += OnLoaded;
         Closed += OnClosed;
+    }
+
+    // The snowflake icon is embedded as a WPF resource (see csproj). Load it for the window chrome
+    // and the tray; both degrade silently to the system default if the resource can't be read.
+    private void TrySetWindowIcon()
+    {
+        try { Icon = BitmapFrame.Create(new Uri("pack://application:,,,/app.ico", UriKind.Absolute)); }
+        catch { /* keep default */ }
+    }
+
+    private static System.Drawing.Icon LoadAppIcon()
+    {
+        try
+        {
+            var res = System.Windows.Application.GetResourceStream(new Uri("app.ico", UriKind.Relative));
+            if (res != null)
+            {
+                using var stream = res.Stream;
+                return new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize);
+            }
+        }
+        catch { /* ignore */ }
+        return System.Drawing.SystemIcons.Application;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -188,7 +213,6 @@ public partial class MainWindow : Window
             _gRam?.Set(ramLoad, LevelColor(ramLoad), null);
 
             var fans = _hw.Fans().GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
-            bool pumpOk = true;
             foreach (var kv in _rows)
             {
                 if (!fans.TryGetValue(kv.Key, out var f)) continue;
@@ -203,7 +227,6 @@ public partial class MainWindow : Window
             TxtStatus.Text = _boost
                 ? "BOOST — all fans at 100%"
                 : $"{_profile?.Name}  ·  {(cpu is double c ? c.ToString("F0") + "°C" : "")}  ·  live";
-            _ = pumpOk;
         }
         catch (Exception ex)
         {
@@ -309,7 +332,13 @@ public partial class MainWindow : Window
 
     private void ShowAbout()
     {
-        try { new AboutWindow { Owner = IsVisible ? this : null }.ShowDialog(); }
+        try
+        {
+            var about = new AboutWindow();
+            if (IsVisible) about.Owner = this;                                  // center over the widget
+            else about.WindowStartupLocation = WindowStartupLocation.CenterScreen; // opened from tray: center on screen
+            about.ShowDialog();
+        }
         catch { /* ignore */ }
     }
 
@@ -325,7 +354,7 @@ public partial class MainWindow : Window
         {
             Visible = true,
             Text = $"Icy PC Temps v{AppInfo.Version}",
-            Icon = System.Drawing.SystemIcons.Application
+            Icon = LoadAppIcon()
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Show", null, (_, _) => ShowWidget());

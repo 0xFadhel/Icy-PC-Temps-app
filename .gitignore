@@ -26,3 +26,6 @@ dist/gaming/*-report.txt
 
 # staging build output for releases
 staging-*/
+
+# local scratch/work area (temp builds, icon generator, helper scripts)
+scratchpad/

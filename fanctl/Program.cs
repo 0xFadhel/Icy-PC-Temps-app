@@ -2,7 +2,7 @@ using System.Security.Principal;
 using FanCtl;
 using LibreHardwareMonitor.Hardware;
 
-const string Version = "1.0.0";
+const string Version = AppInfo.Version;   // single source of truth (shared with the GUI/updater)
 
 try
 {
