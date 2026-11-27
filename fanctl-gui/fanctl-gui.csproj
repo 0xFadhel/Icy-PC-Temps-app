@@ -9,6 +9,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>fanctl-gui</AssemblyName>
     <RootNamespace>FanCtl.Gui</RootNamespace>
+    <Version>1.2.1</Version>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

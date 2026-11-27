@@ -324,7 +324,7 @@ public partial class MainWindow : Window
         _tray = new System.Windows.Forms.NotifyIcon
         {
             Visible = true,
-            Text = "Icy PC Temps",
+            Text = $"Icy PC Temps v{AppInfo.Version}",
             Icon = System.Drawing.SystemIcons.Application
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();

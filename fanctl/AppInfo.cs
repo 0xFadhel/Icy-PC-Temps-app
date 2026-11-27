@@ -5,7 +5,7 @@ namespace FanCtl;
 public static class AppInfo
 {
     public const string Name = "Icy PC Temps";
-    public const string Version = "1.2.0";
+    public const string Version = "1.2.1";
 
     public const string GitHubOwner = "0xFadhel";
     public const string GitHubRepo = "Icy-PC-Temps-app";

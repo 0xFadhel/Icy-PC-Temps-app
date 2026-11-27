@@ -77,19 +77,32 @@ public static class UpdateChecker
             string target = Path.Combine(dir, "fanctl-gui.exe");
             string newExe = Path.Combine(dir, "fanctl-gui.update.exe");
 
-            using (var resp = await Http.GetAsync(exeAssetUrl))
+            // Stream the download: ResponseHeadersRead means the 20s client timeout only covers the
+            // headers, not the (large) body — and we don't buffer the whole exe in memory.
+            using (var resp = await Http.GetAsync(exeAssetUrl, HttpCompletionOption.ResponseHeadersRead))
             {
                 resp.EnsureSuccessStatusCode();
                 await using var fs = File.Create(newExe);
                 await resp.Content.CopyToAsync(fs);
             }
+            if (new FileInfo(newExe).Length < 1_000_000)
+                return "The downloaded update looks incomplete — try again.";
 
+            // Updater: wait for this app to exit, swap the exe in (retrying if briefly locked), and
+            // relaunch. The :run fallback guarantees the app comes back even if the swap can't finish.
             string cmd = Path.Combine(dir, "apply-update.cmd");
             File.WriteAllText(cmd,
                 "@echo off\r\n" +
                 ":wait\r\n" +
                 "tasklist /fi \"imagename eq fanctl-gui.exe\" | find /i \"fanctl-gui.exe\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)\r\n" +
-                $"move /y \"{newExe}\" \"{target}\" >nul\r\n" +
+                "set /a n=0\r\n" +
+                ":swap\r\n" +
+                $"move /y \"{newExe}\" \"{target}\" >nul 2>&1 && goto run\r\n" +
+                "set /a n+=1\r\n" +
+                "if %n% geq 15 goto run\r\n" +
+                "ping -n 2 127.0.0.1 >nul\r\n" +
+                "goto swap\r\n" +
+                ":run\r\n" +
                 $"start \"\" \"{target}\"\r\n" +
                 "del \"%~f0\"\r\n");
 

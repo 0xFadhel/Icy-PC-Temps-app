@@ -23,3 +23,6 @@ Thumbs.db
 
 # runtime outputs from helper scripts
 dist/gaming/*-report.txt
+
+# staging build output for releases
+staging-*/
