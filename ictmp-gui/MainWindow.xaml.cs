@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private Profile? _profile;
     private DispatcherTimer? _timer;
     private bool _boost;
+    private AppConfig _config = new();
+    private bool _alarmActive;
     private System.Windows.Forms.NotifyIcon? _tray;
 
     private readonly Dictionary<string, (TextBlock val, WpfProgressBar bar)> _rows = new();
@@ -104,6 +106,7 @@ public partial class MainWindow : Window
             HardwareManager.EnsurePawnIo();
             _hw = new HardwareManager();
             _hw.Open();
+            _config = ProfileStore.LoadConfig();
 
             var names = ProfileStore.ListNames().ToList();
             if (names.Count == 0) names = new() { "Balanced" };
@@ -125,10 +128,23 @@ public partial class MainWindow : Window
             return;
         }
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2000) };
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(_config.PollMs, 500, 10000)) };
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
+        ApplySettings();
         Tick();
+    }
+
+    private void ApplySettings()
+    {
+        Topmost = _config.AlwaysOnTop;
+        if (_timer != null) _timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(_config.PollMs, 500, 10000));
+    }
+
+    private string FmtTemp(double? c)
+    {
+        if (c is not double v) return "";
+        return _config.Fahrenheit ? $"{v * 9 / 5 + 32:F0}°F" : $"{v:F0}°";
     }
 
     private void LoadProfile(string name)
@@ -239,20 +255,45 @@ public partial class MainWindow : Window
         if (_hw == null || _engine == null) return;
         try
         {
-            if (_boost) { _hw.Update(); _engine.SetAll(100); }
-            else { _engine.Tick(); }
-
-            double? cpu = _hw.ResolveTemp("CPU Package")?.Value;
-            double? gpu = _hw.ResolveTemp("GPU Core")?.Value;
+            _hw.Update();
+            double? cpu = _hw.CpuTemp();
+            double? gpu = _hw.GpuTemp();
             double? cpuLoad = _hw.CpuLoad();
             double? gpuLoad = _hw.GpuLoad();
             double? ramLoad = _hw.RamLoad();
 
-            _gCpu?.Set(cpuLoad, LevelColor(cpuLoad), cpu is double ct ? $"{ct:F0}°" : null);
-            _gGpu?.Set(gpuLoad, LevelColor(gpuLoad), gpu is double gt ? $"{gt:F0}°" : null);
+            // temperature alarms
+            bool cpuAlarm = _config.AlarmEnabled && cpu is double cv && cv >= _config.CpuAlarmC;
+            bool gpuAlarm = _config.AlarmEnabled && gpu is double gv && gv >= _config.GpuAlarmC;
+            bool alarm = cpuAlarm || gpuAlarm;
+            if (alarm && !_alarmActive)
+            {
+                _alarmActive = true;
+                try
+                {
+                    string who = ((cpuAlarm ? "CPU " : "") + (gpuAlarm ? "GPU " : "")).Trim();
+                    _tray?.ShowBalloonTip(5000, "Icy PC Temps — high temperature",
+                        $"{who} over threshold" + (_config.AutoRamp ? " — fans forced to 100%." : "."),
+                        System.Windows.Forms.ToolTipIcon.Warning);
+                }
+                catch { /* ignore */ }
+            }
+            else if (!alarm) _alarmActive = false;
+            bool ramp = alarm && _config.AutoRamp;
+
+            // apply control (boost or a temp alarm forces everything to 100%)
+            if (_boost || ramp) _engine.SetAll(100);
+            else _engine.Tick();
+
+            _gCpu?.Set(cpuLoad, cpuAlarm ? B("#FF5555") : LevelColor(cpuLoad), FmtTemp(cpu));
+            _gGpu?.Set(gpuLoad, gpuAlarm ? B("#FF5555") : LevelColor(gpuLoad), FmtTemp(gpu));
             _gRam?.Set(ramLoad, LevelColor(ramLoad), null);
+            _gCpu?.PushHistory(cpu);
+            _gGpu?.PushHistory(gpu);
+            _gRam?.PushHistory(ramLoad);
 
             var fans = _hw.Fans().GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
+            bool hot = _boost || ramp;
             foreach (var kv in _rows)
             {
                 if (!fans.TryGetValue(kv.Key, out var f)) continue;
@@ -261,12 +302,13 @@ public partial class MainWindow : Window
                 kv.Value.val.Text = f.RpmValue is double r && r > 0
                     ? $"{pct:F0}%   {r:F0} rpm"
                     : $"{pct:F0}%";
-                kv.Value.bar.Foreground = _boost ? B("#FF7A4A") : B("#5AC8FA");
+                kv.Value.bar.Foreground = hot ? B("#FF7A4A") : B("#5AC8FA");
             }
 
-            TxtStatus.Text = _boost
-                ? "BOOST — all fans at 100%"
-                : $"{_profile?.Name}  ·  {(cpu is double c ? c.ToString("F0") + "°C" : "")}  ·  live";
+            TxtStatus.Text = _boost ? "BOOST — all fans at 100%"
+                : ramp ? "⚠ HIGH TEMP — fans at 100%"
+                : alarm ? $"⚠ {_profile?.Name}  ·  {FmtTemp(cpu)}  ·  high temp"
+                : $"{_profile?.Name}  ·  {FmtTemp(cpu)}  ·  live";
         }
         catch (Exception ex)
         {
@@ -386,6 +428,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private void BtnSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new SettingsWindow(_config) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _config = dlg.Config;
+                ProfileStore.SaveConfig(_config);
+                ApplySettings();
+                Tick();
+                TxtStatus.Text = "Settings saved";
+            }
+        }
+        catch (Exception ex) { TxtStatus.Text = "settings error: " + ex.Message; }
+    }
+
     private void BtnAbout_Click(object sender, RoutedEventArgs e) => ShowAbout();
 
     private void ShowAbout()
@@ -426,7 +485,7 @@ public partial class MainWindow : Window
     {
         Show();
         WindowState = WindowState.Normal;
-        Topmost = true;
+        Topmost = _config.AlwaysOnTop;
         Activate();
     }
 
@@ -501,6 +560,10 @@ internal sealed class Gauge
     private readonly System.Windows.Shapes.Path _value;
     private readonly TextBlock _center;
     private readonly TextBlock _sub;
+    private readonly System.Windows.Shapes.Polyline _spark;
+    private readonly List<double?> _hist = new();
+    private const int HistMax = 44;
+    private const double SparkW = 62, SparkH = 16;
 
     public Gauge(string label)
     {
@@ -573,11 +636,43 @@ internal sealed class Gauge
             Margin = new Thickness(0, 4, 0, 0)
         };
 
+        _spark = new System.Windows.Shapes.Polyline
+        {
+            Stroke = Brush("#5AC8FA"),
+            StrokeThickness = 1.4,
+            StrokeLineJoin = PenLineJoin.Round,
+        };
+        var sparkBox = new Grid { Width = SparkW, Height = SparkH, Margin = new Thickness(0, 2, 0, 0) };
+        sparkBox.Children.Add(_spark);
+
         var stack = new StackPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
         stack.Children.Add(box);
+        stack.Children.Add(sparkBox);
         stack.Children.Add(lbl);
         Root = new Grid();
         Root.Children.Add(stack);
+    }
+
+    /// <summary>Append a sample to the rolling history and redraw the sparkline (auto-scaled).</summary>
+    public void PushHistory(double? v)
+    {
+        _hist.Add(v);
+        if (_hist.Count > HistMax) _hist.RemoveAt(0);
+
+        var vals = _hist.Where(x => x.HasValue).Select(x => x!.Value).ToList();
+        if (vals.Count < 2) { _spark.Points = new PointCollection(); return; }
+        double min = vals.Min(), max = vals.Max();
+        if (max - min < 1) { min -= 1; max += 1; }
+
+        var pts = new PointCollection();
+        for (int i = 0; i < _hist.Count; i++)
+        {
+            if (_hist[i] is not double val) continue;
+            double x = (double)i / (HistMax - 1) * SparkW;
+            double y = SparkH - 1 - (val - min) / (max - min) * (SparkH - 2);
+            pts.Add(new System.Windows.Point(x, y));
+        }
+        _spark.Points = pts;
     }
 
     public void Set(double? pct, System.Windows.Media.Brush color, string? sub)

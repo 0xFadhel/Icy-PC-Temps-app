@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build CLI
+        run: dotnet build ictmp/ictmp.csproj -c Release
+
+      - name: Build widget
+        run: dotnet build ictmp-gui/ictmp-gui.csproj -c Release
+
+      - name: Test
+        run: dotnet test tests/ictmp.Tests/ictmp.Tests.csproj -c Release --verbosity normal

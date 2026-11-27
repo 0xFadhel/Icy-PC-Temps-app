@@ -13,6 +13,8 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
 <br/>
 
 [![Release](https://img.shields.io/github/v/release/0xFadhel/Icy-PC-Temps-app?style=for-the-badge&label=Release&color=4FC3F7&labelColor=0B1C33)](https://github.com/0xFadhel/Icy-PC-Temps-app/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/0xFadhel/Icy-PC-Temps-app/ci.yml?style=for-the-badge&label=CI&labelColor=0B1C33)](https://github.com/0xFadhel/Icy-PC-Temps-app/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-9FE6C0?style=for-the-badge&labelColor=0B1C33)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-4FC3F7?style=for-the-badge&logo=windows&logoColor=white&labelColor=0B1C33)](#-requirements)
 [![.NET 10](https://img.shields.io/badge/.NET-10-5FD0FF?style=for-the-badge&logo=dotnet&logoColor=white&labelColor=0B1C33)](#-building-from-source)
 [![Downloads](https://img.shields.io/github/downloads/0xFadhel/Icy-PC-Temps-app/total?style=for-the-badge&label=Downloads&color=9FE6C0&labelColor=0B1C33)](https://github.com/0xFadhel/Icy-PC-Temps-app/releases)
@@ -42,6 +44,9 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
   would override it and offers to step them aside — RGB suites clearly flagged first.
 - 🚀 **BOOST** — slam every fan to 100% for a heavy render or benchmark, one click.
 - 🎚️ **Fan calibration** — sweeps each fan to find its lowest reliable speed and writes it into your profile minimums, so Silent stays quiet without ever stalling a fan.
+- 🚨 **Temperature alarms** — set CPU/GPU thresholds; cross one and the widget warns you (tray notification + red gauge) and can auto‑ramp every fan to 100% until it cools back down.
+- 📈 **Live sparklines** — a rolling trend line under each gauge, so you can see temperatures climbing at a glance.
+- ⚙️ **In‑app settings** — refresh rate, °C/°F, always‑on‑top, and start‑at‑logon, no scripts required.
 - 🧊 **Safe by design** — clamps to each fan's limits, never stalls a fan, keeps pumps at full,
   and releases everything back to the BIOS on exit.
 - 🔄 **Self‑updating** — **About → Check for updates** pulls the newest release straight from GitHub.
@@ -218,6 +223,8 @@ between them: `Hardware.cs` (sensors + PawnIO), `CurveEngine.cs` (curves/daemon)
 <div align="center">
 
 Made with ❄️ by **[0xFadhel](https://github.com/0xFadhel)** · [0xbh.com](https://0xbh.com)
+
+<sub>Licensed under the <a href="LICENSE">MIT License</a></sub>
 
 <sub>Powered by <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor">LibreHardwareMonitor</a> · <a href="https://pawnio.eu">PawnIO</a></sub>
 

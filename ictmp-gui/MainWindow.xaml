@@ -121,6 +121,7 @@
           <TextBlock Text="Icy PC Temps" Foreground="#EAF6FF" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="BtnSettings" Content="&#9881;" Width="22" Height="20" Margin="0,0,4,0" Style="{StaticResource Chip}" Click="BtnSettings_Click" ToolTip="Settings"/>
           <Button x:Name="BtnAbout" Content="&#9432;" Width="22" Height="20" Margin="0,0,4,0" Style="{StaticResource Chip}" Click="BtnAbout_Click" ToolTip="About"/>
           <Button x:Name="BtnHide" Content="&#8211;" Width="22" Height="20" Style="{StaticResource Chip}" Click="BtnHide_Click" ToolTip="Hide to tray"/>
           <Button x:Name="BtnClose" Content="&#10005;" Width="22" Height="20" Margin="4,0,0,0" Style="{StaticResource Chip}" Click="BtnClose_Click" ToolTip="Close (fans back to BIOS)"/>

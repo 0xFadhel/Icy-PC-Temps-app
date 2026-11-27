@@ -65,8 +65,25 @@ public partial class IcTmpJson : JsonSerializerContext
 {
 }
 
-/// <summary>Persisted app state (which profile is "active").</summary>
+/// <summary>Persisted app state and user settings.</summary>
 public sealed class AppConfig
 {
     public string? ActiveProfile { get; set; }
+
+    /// <summary>Widget refresh interval, milliseconds (clamped 500–10000 when applied).</summary>
+    public int PollMs { get; set; } = 2000;
+
+    /// <summary>Show temperatures in °F instead of °C.</summary>
+    public bool Fahrenheit { get; set; }
+
+    /// <summary>Keep the widget above other windows.</summary>
+    public bool AlwaysOnTop { get; set; } = true;
+
+    /// <summary>Alert (and optionally auto-ramp) when a temperature crosses its threshold.</summary>
+    public bool AlarmEnabled { get; set; } = true;
+    public double CpuAlarmC { get; set; } = 90;
+    public double GpuAlarmC { get; set; } = 90;
+
+    /// <summary>When an alarm fires, force all fans to 100% until the temperature drops back.</summary>
+    public bool AutoRamp { get; set; } = true;
 }

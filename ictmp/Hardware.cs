@@ -203,6 +203,27 @@ public sealed class HardwareManager : IDisposable
     public double? GpuLoad() => FindLoad(IsGpu, "GPU Core");
     public double? RamLoad() => FindLoad(h => h.HardwareType == HardwareType.Memory, "Memory");
 
+    /// <summary>Best CPU temperature sensor — tries common names across vendors, then any CPU temp.
+    /// Replaces hard-coded sensor names so the gauges work on boards that name things differently.</summary>
+    public double? CpuTemp() => FindTemp(h => h.HardwareType == HardwareType.Cpu,
+        "CPU Package", "Core (Tctl", "Tctl", "Tdie", "CPU Core", "Core Average", "Package", "CPU");
+
+    /// <summary>Best GPU temperature sensor (NVIDIA/AMD/Intel), else any GPU temp.</summary>
+    public double? GpuTemp() => FindTemp(IsGpu, "GPU Core", "GPU Hot Spot", "GPU Hot", "GPU", "Core");
+
+    private double? FindTemp(Func<IHardware, bool> match, params string[] prefs)
+    {
+        var temps = AllSensors()
+            .Where(x => x.Sensor.SensorType == SensorType.Temperature && match(x.Hw))
+            .Select(x => x.Sensor).ToList();
+        foreach (var p in prefs)
+        {
+            var s = temps.FirstOrDefault(t => t.Name.Contains(p, StringComparison.OrdinalIgnoreCase));
+            if (s?.Value is float v) return v;
+        }
+        return temps.FirstOrDefault()?.Value;
+    }
+
     /// <summary>Resolve a user token to exactly one fan. Matches full identifier, trailing path
     /// (e.g. "control/1"), or a case-insensitive substring of "ChipName Name". Throws if ambiguous.</summary>
     public FanInfo ResolveFan(string token)

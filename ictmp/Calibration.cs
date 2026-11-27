@@ -32,6 +32,10 @@ public static class Calibration
 
     /// <summary>Calibrate every controllable fan. <paramref name="progress"/> fires as (index, total,
     /// name) before each fan. Pumps and tach-less headers are reported but not swept.</summary>
+    /// <summary>Minimum PWM% to keep for a fan given the lowest % it still spun at: a small safety
+    /// margin above the stall point, clamped to a sane range. Pure — unit-tested.</summary>
+    public static double MinSpinFloor(double lastSpinPercent) => Math.Clamp(Math.Round(lastSpinPercent + 4), 5, 60);
+
     public static List<CalibrationResult> Run(HardwareManager hw, Action<int, int, string>? progress = null)
     {
         HardwareManager.EnsurePawnIo();
@@ -75,7 +79,7 @@ public static class Calibration
                 else break; // stalled — stop here
             }
             // keep a small margin above the stall point so it always starts reliably
-            r.MinSpinPercent = Math.Clamp(Math.Round(lastSpin + 4), 5, 60);
+            r.MinSpinPercent = MinSpinFloor(lastSpin);
         }
         catch { /* best effort */ }
         finally { try { HardwareManager.Release(fan); } catch { /* ignore */ } }
