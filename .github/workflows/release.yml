@@ -1,0 +1,68 @@
+name: Release (signed)
+
+# Builds the exes, Authenticode-signs them via the SignPath Foundation (free for OSS),
+# and publishes a GitHub release with the SIGNED binaries.
+#
+# Requires one-time SignPath setup (see docs/SIGNING.md) and these repo settings:
+#   Secret   SIGNPATH_API_TOKEN
+#   Variable SIGNPATH_ORGANIZATION_ID
+#   Variable SIGNPATH_PROJECT_SLUG
+#   Variable SIGNPATH_POLICY_SLUG
+# Until those exist, the signing step will fail — so this runs only on demand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create (e.g. v1.3.1 — must match AppInfo.Version)'
+        required: true
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write        # create the release
+      id-token: write         # SignPath build verification
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish exes
+        run: |
+          dotnet publish ictmp-gui/ictmp-gui.csproj -c Release -o publish
+          dotnet publish ictmp/ictmp.csproj -c Release -o publish
+
+      - name: Upload unsigned artifact
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: |
+            publish/ictmp-gui.exe
+            publish/ictmp.exe
+
+      - name: Sign with SignPath
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Create release with signed exes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ inputs.tag }}"
+          --title "Icy PC Temps ${{ inputs.tag }}"
+          --generate-notes
+          "signed/ictmp-gui.exe" "signed/ictmp.exe"
