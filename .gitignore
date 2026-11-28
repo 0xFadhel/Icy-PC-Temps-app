@@ -14,6 +14,10 @@ dist/config.json
 dist/widget-pos.json
 dist/profiles/
 
+# optional local iCUE Nexus backdrop image (user-supplied, personal — never commit art)
+dist/nexus-bg.*
+nexus-bg.*
+
 # Local build config (machine-specific paths)
 nuget.config
 

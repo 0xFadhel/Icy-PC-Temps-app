@@ -21,7 +21,7 @@ public sealed class SettingsWindow : Window
 {
     public AppConfig Config { get; }
 
-    private readonly CheckBox _fahrenheit, _onTop, _logon, _alarm, _autoRamp;
+    private readonly CheckBox _fahrenheit, _onTop, _logon, _alarm, _autoRamp, _nexus;
     private readonly Slider _poll, _cpuAlarm, _gpuAlarm;
     private readonly TextBlock _pollVal, _cpuVal, _gpuVal;
 
@@ -38,6 +38,7 @@ public sealed class SettingsWindow : Window
             CpuAlarmC = current.CpuAlarmC,
             GpuAlarmC = current.GpuAlarmC,
             AutoRamp = current.AutoRamp,
+            NexusEnabled = current.NexusEnabled,
         };
 
         WindowStyle = WindowStyle.None;
@@ -95,6 +96,10 @@ public sealed class SettingsWindow : Window
         (_gpuAlarm, _gpuVal) = SliderRow(root, "GPU threshold", Config.GpuAlarmC, 60, 100, 1, v => $"{v:F0}°C");
         _autoRamp = CheckRow(root, "Auto-boost all fans while over threshold", Config.AutoRamp);
 
+        // iCUE Nexus (opt-in external display)
+        root.Children.Add(Section("ICUE NEXUS"));
+        _nexus = CheckRow(root, "Show stats on my iCUE Nexus (takes it from iCUE)", Config.NexusEnabled);
+
         // buttons
         var save = MakeButton("Save", "#D92F93DE", "#FFFFFF");
         save.Click += Save_Click;
@@ -122,6 +127,7 @@ public sealed class SettingsWindow : Window
             Config.CpuAlarmC = Math.Round(_cpuAlarm.Value);
             Config.GpuAlarmC = Math.Round(_gpuAlarm.Value);
             Config.AutoRamp = _autoRamp.IsChecked == true;
+            Config.NexusEnabled = _nexus.IsChecked == true;
 
             try { StartupTask.Set(_logon.IsChecked == true, Environment.ProcessPath ?? ""); } catch { /* best effort */ }
 

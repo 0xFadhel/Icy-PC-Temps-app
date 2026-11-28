@@ -86,4 +86,8 @@ public sealed class AppConfig
 
     /// <summary>When an alarm fires, force all fans to 100% until the temperature drops back.</summary>
     public bool AutoRamp { get; set; } = true;
+
+    /// <summary>Opt-in: render stats/gauges/fans/now-playing on a connected Corsair iCUE Nexus.
+    /// Off by default; while on, the widget owns the Nexus and iCUE can't drive it.</summary>
+    public bool NexusEnabled { get; set; }
 }

@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Windows-SDK TFM so the WinRT media-session API (Now Playing on the iCUE Nexus) is projected. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -32,6 +33,9 @@
 
   <ItemGroup>
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <!-- iCUE Nexus display feature: HID access (HidSharp also comes transitively via LHM; pinned to its
+         version). GDI+ (System.Drawing) is already provided by the WinForms desktop framework. -->
+    <PackageReference Include="HidSharp" Version="2.6.4" />
   </ItemGroup>
 
   <!-- Reuse the exact same engine as the CLI -->

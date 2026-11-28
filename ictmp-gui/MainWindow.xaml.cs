@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using IcTmp;
+using IcTmp.Gui.Nexus;
 using WpfProgressBar = System.Windows.Controls.ProgressBar;
 
 namespace IcTmp.Gui;
@@ -35,6 +36,8 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<string, (TextBlock val, WpfProgressBar bar)> _rows = new();
     private readonly Dictionary<string, System.Windows.Controls.Button> _profileButtons = new();
+    private readonly Dictionary<string, string> _fanNames = new();   // fan id → display name (for the Nexus)
+    private NexusDisplay? _nexus;                                     // opt-in iCUE Nexus display
     private Gauge? _gCpu, _gGpu, _gRam;
     private static string PosFile => Path.Combine(ProfileStore.BaseDir, "widget-pos.json");
 
@@ -146,12 +149,57 @@ public partial class MainWindow : Window
         ApplySettings();
         CaptureChrome();
         SetDesktopMode(App.DesktopMode);   // honor --desktop on launch (also toggleable from the tray)
+        SetupNexus();
         _pollCts = new System.Threading.CancellationTokenSource();
         _ = PollLoop(_pollCts.Token);
         RefreshNow();   // immediate first reading
     }
 
     private void ApplySettings() => Topmost = _config.AlwaysOnTop;
+
+    // ---- iCUE Nexus (opt-in external display) ----
+
+    // Create the Nexus service once, wire its touch callbacks (marshalled to the UI thread), then
+    // open the panel if the user has the feature enabled.
+    private void SetupNexus()
+    {
+        _nexus = new NexusDisplay
+        {
+            SetProfile = name => Dispatcher.BeginInvoke(() => ApplyProfileFromNexus(name)),
+            ToggleBoost = () => Dispatcher.BeginInvoke(ToggleBoostFromNexus),
+        };
+        SyncNexus();
+    }
+
+    // Start/stop the Nexus to match the current config; surface the reason in the status line.
+    private void SyncNexus()
+    {
+        if (_nexus == null) return;
+        if (_config.NexusEnabled && !_nexus.Active)
+        {
+            try { _nexus.Start(); TxtStatus.Text = "Nexus · " + _nexus.Status; } catch { /* ignore */ }
+        }
+        else if (!_config.NexusEnabled && _nexus.Active)
+        {
+            _nexus.Stop();
+        }
+    }
+
+    private void ApplyProfileFromNexus(string name)
+    {
+        if (_hw == null || !_profileButtons.ContainsKey(name)) return;
+        PausePolling();
+        try { LoadProfile(name); _boost = false; BtnBoost.IsChecked = false; HighlightActive(name); }
+        catch (Exception ex) { TxtStatus.Text = "profile error: " + ex.Message; }
+        finally { ResumePolling(); RefreshNow(); }
+    }
+
+    private void ToggleBoostFromNexus()
+    {
+        _boost = !_boost;
+        BtnBoost.IsChecked = _boost;
+        RefreshNow();
+    }
 
     // Remember the glass-card brushes/effect so desktop mode can strip them and normal mode restore them.
     private void CaptureChrome()
@@ -237,8 +285,10 @@ public partial class MainWindow : Window
     {
         FansPanel.Children.Clear();
         _rows.Clear();
+        _fanNames.Clear();
         foreach (var (fan, rule) in _engine!.Bindings)
         {
+            _fanNames[fan.Id] = fan.Name;
             var row = new Grid
             {
                 Margin = new Thickness(0, 0, 0, 7),
@@ -398,6 +448,20 @@ public partial class MainWindow : Window
                 : s.Ramp ? "⚠ HIGH TEMP — fans at 100%"
                 : s.Alarm ? $"⚠ {_profile?.Name}  ·  {FmtTemp(s.Cpu)}  ·  high temp"
                 : $"{_profile?.Name}  ·  {FmtTemp(s.Cpu)}  ·  live";
+
+            // feed the same readings to the Nexus (no-op when the feature is off)
+            if (_nexus != null && _nexus.Active)
+                _nexus.Update(new NexusData
+                {
+                    CpuLoad = s.CpuLoad, GpuLoad = s.GpuLoad, RamLoad = s.RamLoad,
+                    CpuTemp = s.Cpu, GpuTemp = s.Gpu,
+                    Fans = s.Fans.Select(kv => new FanRow(
+                        _fanNames.TryGetValue(kv.Key, out var nm) ? nm : kv.Key, kv.Value.pct, kv.Value.rpm)).ToArray(),
+                    Profiles = _profileButtons.Keys.ToArray(),
+                    ActiveProfile = _profile?.Name ?? "",
+                    Boost = _boost || s.Ramp,
+                    Fahrenheit = _config.Fahrenheit,
+                });
         }
         catch (Exception ex) { TxtStatus.Text = "err: " + ex.Message; }
     }
@@ -530,6 +594,7 @@ public partial class MainWindow : Window
                 _config = dlg.Config;
                 ProfileStore.SaveConfig(_config);
                 ApplySettings();
+                SyncNexus();              // start/stop the Nexus display to match the new setting
                 RefreshNow();
                 TxtStatus.Text = "Settings saved";
             }
@@ -629,6 +694,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         try { _pollCts?.Cancel(); } catch { /* ignore */ }
+        try { _nexus?.Stop(); } catch { /* ignore */ }   // release the Nexus (restores its idle animation)
         PausePolling();   // drain any in-flight hardware read
         SavePosition();
         try { lock (_hwLock) { _engine?.ReleaseAll(); _hw?.Dispose(); } } catch { /* ignore */ }
