@@ -81,7 +81,8 @@
     </Style>
   </Window.Resources>
 
-  <Border CornerRadius="16" BorderThickness="1.2">
+  <Border x:Name="Card" CornerRadius="16" BorderThickness="1.2"
+          MouseLeftButtonDown="Card_MouseLeftButtonDown">
     <Border.Background>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#C8223047" Offset="0"/>
@@ -102,7 +103,7 @@
 
     <Grid>
       <!-- top sheen: light hitting the glass -->
-      <Border CornerRadius="16" IsHitTestVisible="False" VerticalAlignment="Top" Height="120">
+      <Border x:Name="Sheen" CornerRadius="16" IsHitTestVisible="False" VerticalAlignment="Top" Height="120">
         <Border.Background>
           <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#26FFFFFF" Offset="0"/>
@@ -112,7 +113,7 @@
         </Border.Background>
       </Border>
 
-    <StackPanel Margin="14">
+    <StackPanel x:Name="RootStack" Margin="14">
       <!-- Title bar (drag handle) -->
       <Grid x:Name="TitleBar" Margin="0,0,0,10" Background="Transparent"
             MouseLeftButtonDown="TitleBar_MouseDown">
@@ -131,6 +132,8 @@
       <!-- Load gauges (CPU / GPU / RAM) built in code -->
       <UniformGrid x:Name="GaugesHost" Rows="1" Margin="0,2,0,12"/>
 
+      <!-- Everything below the gauges: hidden in desktop mode (gauges-only) -->
+      <StackPanel x:Name="ControlsSection">
       <!-- Profile presets -->
       <UniformGrid x:Name="ProfilesBar" Rows="1" Margin="0,0,0,10"/>
 
@@ -159,6 +162,7 @@
 
       <TextBlock x:Name="TxtStatus" Text="starting&#8230;" Foreground="#6C8398" FontSize="11"
                  Margin="0,10,0,0" TextAlignment="Center"/>
+      </StackPanel>
     </StackPanel>
     </Grid>
   </Border>

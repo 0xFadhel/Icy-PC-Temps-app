@@ -25,6 +25,13 @@ public partial class MainWindow : Window
     private AppConfig _config = new();
     private bool _alarmActive;
     private System.Windows.Forms.NotifyIcon? _tray;
+    private System.Windows.Forms.ToolStripMenuItem? _desktopMenuItem;
+
+    // Desktop mode = gauges-only, chrome stripped (the window WE's Application type hosts / a desktop pin).
+    private bool _desktopMode;
+    private System.Windows.Media.Brush? _cardBg, _cardBorder;
+    private System.Windows.Media.Effects.Effect? _cardEffect;
+    private Thickness _cardThickness;
 
     private readonly Dictionary<string, (TextBlock val, WpfProgressBar bar)> _rows = new();
     private readonly Dictionary<string, System.Windows.Controls.Button> _profileButtons = new();
@@ -137,12 +144,56 @@ public partial class MainWindow : Window
         }
 
         ApplySettings();
+        CaptureChrome();
+        SetDesktopMode(App.DesktopMode);   // honor --desktop on launch (also toggleable from the tray)
         _pollCts = new System.Threading.CancellationTokenSource();
         _ = PollLoop(_pollCts.Token);
         RefreshNow();   // immediate first reading
     }
 
     private void ApplySettings() => Topmost = _config.AlwaysOnTop;
+
+    // Remember the glass-card brushes/effect so desktop mode can strip them and normal mode restore them.
+    private void CaptureChrome()
+    {
+        _cardBg = Card.Background;
+        _cardBorder = Card.BorderBrush;
+        _cardEffect = Card.Effect;
+        _cardThickness = Card.BorderThickness;
+    }
+
+    /// <summary>Switch between the full widget and gauges-only "desktop mode" (no title bar, buttons,
+    /// fan rows, or glass card — just the three gauges on a transparent, drag-anywhere surface).</summary>
+    internal void SetDesktopMode(bool on)
+    {
+        _desktopMode = on;
+
+        TitleBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        ControlsSection.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        Sheen.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+
+        Card.Background = on ? System.Windows.Media.Brushes.Transparent : _cardBg;
+        Card.BorderBrush = on ? System.Windows.Media.Brushes.Transparent : _cardBorder;
+        Card.BorderThickness = on ? new Thickness(0) : _cardThickness;
+        Card.Effect = on ? null : _cardEffect;
+
+        RootStack.Margin = on ? new Thickness(0) : new Thickness(14);
+        GaugesHost.Margin = on ? new Thickness(0) : new Thickness(0, 2, 0, 12);
+
+        // Blur-behind only makes sense with a visible card; off in desktop mode (and it avoids the
+        // Win10 drag-freeze path, since the whole surface is draggable here).
+        SetBlur(!on);
+
+        if (_desktopMenuItem != null && _desktopMenuItem.Checked != on) _desktopMenuItem.Checked = on;
+    }
+
+    // Desktop mode has no title bar, so dragging anywhere on the gauges moves the window.
+    private void Card_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_desktopMode || e.ChangedButton != MouseButton.Left) return;
+        try { DragMove(); } catch { /* not draggable right now */ }
+        finally { SavePosition(); }
+    }
 
     // Hardware I/O runs on this background loop (never the UI thread), so dragging the window never
     // stalls. Each pass reads sensors + applies control under _hwLock, then updates the UI.
@@ -516,6 +567,12 @@ public partial class MainWindow : Window
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Show", null, (_, _) => ShowWidget());
+        _desktopMenuItem = new System.Windows.Forms.ToolStripMenuItem("Desktop mode (gauges only)")
+        {
+            CheckOnClick = true
+        };
+        _desktopMenuItem.Click += (_, _) => { ShowWidget(); SetDesktopMode(_desktopMenuItem.Checked); };
+        menu.Items.Add(_desktopMenuItem);
         menu.Items.Add("About", null, (_, _) => ShowAbout());
         menu.Items.Add("Exit (fans → BIOS)", null, (_, _) => Close());
         _tray.ContextMenuStrip = menu;
