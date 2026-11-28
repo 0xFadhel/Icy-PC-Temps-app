@@ -1,14 +1,11 @@
-name: Release (signed)
+name: Release
 
-# Builds the exes, Authenticode-signs them via the SignPath Foundation (free for OSS),
-# and publishes a GitHub release with the SIGNED binaries.
+# Cuts a GitHub release from clean CI source: builds the exes, (optionally) Authenticode-signs
+# them via SignPath, ALWAYS generates SHA-256 checksums, and publishes the release with the
+# binaries + SHA256SUMS.txt + a "Verify your download" section.
 #
-# Requires one-time SignPath setup (see docs/SIGNING.md) and these repo settings:
-#   Secret   SIGNPATH_API_TOKEN
-#   Variable SIGNPATH_ORGANIZATION_ID
-#   Variable SIGNPATH_PROJECT_SLUG
-#   Variable SIGNPATH_POLICY_SLUG
-# Until those exist, the signing step will fail — so this runs only on demand.
+# Signing is optional: it runs only if the SignPath repo variables are set (see docs/SIGNING.md).
+# Without them, releases are unsigned but still checksummed.
 
 on:
   workflow_dispatch:
@@ -21,12 +18,14 @@ jobs:
   release:
     runs-on: windows-latest
     permissions:
-      contents: write        # create the release
-      id-token: write         # SignPath build verification
+      contents: write       # create the release
+      id-token: write        # SignPath build verification (harmless if signing is skipped)
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # full history so --generate-notes can build the changelog
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
@@ -38,7 +37,9 @@ jobs:
           dotnet publish ictmp-gui/ictmp-gui.csproj -c Release -o publish
           dotnet publish ictmp/ictmp.csproj -c Release -o publish
 
+      # ---- optional SignPath signing (only when configured; see docs/SIGNING.md) ----
       - name: Upload unsigned artifact
+        if: ${{ vars.SIGNPATH_PROJECT_SLUG != '' }}
         id: upload
         uses: actions/upload-artifact@v4
         with:
@@ -48,6 +49,7 @@ jobs:
             publish/ictmp.exe
 
       - name: Sign with SignPath
+        if: ${{ vars.SIGNPATH_PROJECT_SLUG != '' }}
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -56,13 +58,28 @@ jobs:
           signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
           github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
           wait-for-completion: true
-          output-artifact-directory: signed
+          output-artifact-directory: publish   # overwrite the exes with their signed copies
 
-      - name: Create release with signed exes
+      # ---- checksums (always) ----
+      - name: Generate SHA256SUMS
+        shell: pwsh
+        run: |
+          Set-Location publish
+          Get-ChildItem *.exe | Sort-Object Name | ForEach-Object {
+            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+
+      # ---- publish the release (exes + checksums + verify notes) ----
+      - name: Create release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "${{ inputs.tag }}"
-          --title "Icy PC Temps ${{ inputs.tag }}"
-          --generate-notes
-          "signed/ictmp-gui.exe" "signed/ictmp.exe"
+        run: |
+          $tag = '${{ inputs.tag }}'
+          gh release create $tag --title "Icy PC Temps $tag" --generate-notes `
+            publish/ictmp-gui.exe publish/ictmp.exe publish/SHA256SUMS.txt
+          $sums = (Get-Content publish/SHA256SUMS.txt) -join "`n"
+          $body = gh release view $tag --json body -q .body
+          $verify = "`n`n### Verify your download`nSHA-256 (also in SHA256SUMS.txt):`n`n~~~`n$sums`n~~~`n`nPowerShell: Get-FileHash .\ictmp-gui.exe -Algorithm SHA256 — then compare to the hash above."
+          gh release edit $tag --notes ($body + $verify)

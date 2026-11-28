@@ -4,8 +4,9 @@ Icy PC Temps' release `.exe`s are currently **unsigned**, so Windows SmartScreen
 warns people on first download. The [**SignPath Foundation**](https://signpath.org/)
 provides **free Authenticode code signing for open-source projects**, which removes
 that warning. This repo is already wired up for it — the
-[`Release (signed)`](../.github/workflows/release.yml) workflow builds the exes,
-signs them via SignPath, and publishes a GitHub release with the **signed** binaries.
+[`Release`](../.github/workflows/release.yml) workflow builds the exes and, when SignPath
+is configured, signs them before publishing the release. (Checksums are always generated,
+signed or not.)
 
 > ⚠️ The steps below require a SignPath account and your identity, and agreeing to
 > SignPath's terms. **Only the project owner can do them** — they can't be automated.
@@ -38,7 +39,7 @@ Repo → **Settings → Secrets and variables → Actions**:
 | Variable | `SIGNPATH_POLICY_SLUG` | e.g. `release-signing` |
 
 ## 4. Cut a signed release
-Repo → **Actions → Release (signed) → Run workflow** → enter the tag (e.g. `v1.3.1`).
+Repo → **Actions → Release → Run workflow** → enter the tag (e.g. `v1.3.1`).
 The workflow builds the exes, submits them to SignPath, waits for the signed
 artifacts, and publishes the release with the **signed** binaries.
 
@@ -50,8 +51,9 @@ Verify afterward on Windows:
 ---
 
 ### Notes
-- Until the secrets/variables above exist, the signing step fails — which is why the
-  workflow is **manual (`workflow_dispatch`) only** and never blocks normal CI.
+- Signing is **optional**: the step runs only when the SignPath variables are set. Without
+  them, releases are still built, checksummed, and published — just unsigned. The workflow is
+  manual (`workflow_dispatch`) only, so it never blocks normal CI.
 - SignPath's GitHub Action inputs can change between versions. If the step errors,
   check the current docs at
   <https://github.com/SignPath/github-action-submit-signing-request> and adjust
