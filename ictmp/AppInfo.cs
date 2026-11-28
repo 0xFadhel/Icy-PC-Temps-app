@@ -5,7 +5,7 @@ namespace IcTmp;
 public static class AppInfo
 {
     public const string Name = "Icy PC Temps";
-    public const string Version = "1.3.1";
+    public const string Version = "1.4.0";
 
     public const string GitHubOwner = "0xFadhel";
     public const string GitHubRepo = "Icy-PC-Temps-app";
