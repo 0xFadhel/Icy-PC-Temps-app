@@ -18,8 +18,10 @@ public partial class MainWindow : Window
     private HardwareManager? _hw;
     private CurveEngine? _engine;
     private Profile? _profile;
-    private DispatcherTimer? _timer;
-    private bool _boost;
+    private System.Threading.CancellationTokenSource? _pollCts;
+    private readonly object _hwLock = new();   // guards all _hw / _engine access
+    private volatile bool _pollPaused;
+    private volatile bool _boost;
     private AppConfig _config = new();
     private bool _alarmActive;
     private System.Windows.Forms.NotifyIcon? _tray;
@@ -63,24 +65,30 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        try { EnableGlassBlur(); } catch { /* cosmetic only; translucent fill still looks glassy */ }
+        try { SetBlur(true); } catch { /* cosmetic only; translucent fill still looks glassy */ }
     }
 
     // Windows "blur behind": frosts whatever is under the translucent card (desktop/windows),
-    // giving the Apple-glass look. Gracefully degrades to plain translucency if the OS refuses.
-    private void EnableGlassBlur()
+    // giving the Apple-glass look. We turn it OFF while dragging — with blur-behind active, moving
+    // the window stutters and freezes for several seconds on Windows 10 (a known DWM bug).
+    private void SetBlur(bool on)
     {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        var accent = new AccentPolicy { AccentState = 3 }; // ACCENT_ENABLE_BLURBEHIND
-        int size = Marshal.SizeOf(accent);
-        IntPtr ptr = Marshal.AllocHGlobal(size);
         try
         {
-            Marshal.StructureToPtr(accent, ptr, false);
-            var data = new WindowCompositionAttributeData { Attribute = 19, Data = ptr, SizeOfData = size };
-            SetWindowCompositionAttribute(hwnd, ref data);
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var accent = new AccentPolicy { AccentState = on ? 3 : 0 }; // 3 = ENABLE_BLURBEHIND, 0 = disabled
+            int size = Marshal.SizeOf(accent);
+            IntPtr ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(accent, ptr, false);
+                var data = new WindowCompositionAttributeData { Attribute = 19, Data = ptr, SizeOfData = size };
+                SetWindowCompositionAttribute(hwnd, ref data);
+            }
+            finally { Marshal.FreeHGlobal(ptr); }
         }
-        finally { Marshal.FreeHGlobal(ptr); }
+        catch { /* cosmetic only */ }
     }
 
     [DllImport("user32.dll")]
@@ -128,18 +136,34 @@ public partial class MainWindow : Window
             return;
         }
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(_config.PollMs, 500, 10000)) };
-        _timer.Tick += (_, _) => Tick();
-        _timer.Start();
         ApplySettings();
-        Tick();
+        _pollCts = new System.Threading.CancellationTokenSource();
+        _ = PollLoop(_pollCts.Token);
+        RefreshNow();   // immediate first reading
     }
 
-    private void ApplySettings()
+    private void ApplySettings() => Topmost = _config.AlwaysOnTop;
+
+    // Hardware I/O runs on this background loop (never the UI thread), so dragging the window never
+    // stalls. Each pass reads sensors + applies control under _hwLock, then updates the UI.
+    private async System.Threading.Tasks.Task PollLoop(System.Threading.CancellationToken ct)
     {
-        Topmost = _config.AlwaysOnTop;
-        if (_timer != null) _timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(_config.PollMs, 500, 10000));
+        // ConfigureAwait(false) + await-first ensures PollOnce runs on a thread-pool thread, never
+        // the UI thread (the immediate first reading comes from RefreshNow in OnLoaded).
+        while (!ct.IsCancellationRequested)
+        {
+            try { await System.Threading.Tasks.Task.Delay(Math.Clamp(_config.PollMs, 500, 10000), ct).ConfigureAwait(false); }
+            catch { break; }
+            if (!_pollPaused) PollOnce();
+        }
     }
+
+    private void RefreshNow() { if (!_pollPaused) System.Threading.Tasks.Task.Run(PollOnce); }
+
+    // Stop the loop touching hardware and wait for any in-flight read to finish, so the UI thread can
+    // use _hw/_engine exclusively (profile switches, dialogs). Always pair with ResumePolling.
+    private void PausePolling() { _pollPaused = true; lock (_hwLock) { } }
+    private void ResumePolling() => _pollPaused = false;
 
     private string FmtTemp(double? c)
     {
@@ -235,6 +259,7 @@ public partial class MainWindow : Window
     private void OpenCurveEditor(FanRule rule, FanInfo fan)
     {
         if (_hw == null || _profile == null) return;
+        PausePolling();   // the editor reads hardware on the UI thread
         try
         {
             var dlg = new CurveEditorWindow(_hw, _profile, rule, fan) { Owner = this };
@@ -243,78 +268,91 @@ public partial class MainWindow : Window
                 var name = _profile.Name;    // editor saved to disk — reload to rebind the engine
                 _boost = false; BtnBoost.IsChecked = false;
                 LoadProfile(name);
-                Tick();
                 TxtStatus.Text = $"Saved curve · {fan.Name}";
             }
         }
         catch (Exception ex) { TxtStatus.Text = "curve editor error: " + ex.Message; }
+        finally { ResumePolling(); RefreshNow(); }
     }
 
-    private void Tick()
+    // Background thread: all hardware access happens here, under _hwLock. Produces a snapshot and
+    // hands it to the UI thread — the UI never does hardware I/O, so the window stays responsive.
+    private void PollOnce()
     {
-        if (_hw == null || _engine == null) return;
+        Snapshot snap;
         try
         {
-            _hw.Update();
-            double? cpu = _hw.CpuTemp();
-            double? gpu = _hw.GpuTemp();
-            double? cpuLoad = _hw.CpuLoad();
-            double? gpuLoad = _hw.GpuLoad();
-            double? ramLoad = _hw.RamLoad();
+            lock (_hwLock)
+            {
+                if (_hw == null || _engine == null) return;
+                _hw.Update();
+                double? cpu = _hw.CpuTemp(), gpu = _hw.GpuTemp();
+                double? cpuLoad = _hw.CpuLoad(), gpuLoad = _hw.GpuLoad(), ramLoad = _hw.RamLoad();
 
-            // temperature alarms
-            bool cpuAlarm = _config.AlarmEnabled && cpu is double cv && cv >= _config.CpuAlarmC;
-            bool gpuAlarm = _config.AlarmEnabled && gpu is double gv && gv >= _config.GpuAlarmC;
-            bool alarm = cpuAlarm || gpuAlarm;
-            if (alarm && !_alarmActive)
+                bool cpuAlarm = _config.AlarmEnabled && cpu is double cv && cv >= _config.CpuAlarmC;
+                bool gpuAlarm = _config.AlarmEnabled && gpu is double gv && gv >= _config.GpuAlarmC;
+                bool alarm = cpuAlarm || gpuAlarm;
+                bool ramp = alarm && _config.AutoRamp;
+
+                if (_boost || ramp) _engine.SetAll(100);
+                else _engine.Tick();
+
+                var fans = new Dictionary<string, (double pct, double? rpm)>();
+                foreach (var f in _hw.Fans()) fans[f.Id] = (f.Percent ?? 0, f.RpmValue);
+
+                snap = new Snapshot(cpu, gpu, cpuLoad, gpuLoad, ramLoad, cpuAlarm, gpuAlarm, alarm, ramp, fans);
+            }
+        }
+        catch (Exception ex) { App.Log("poll", ex); return; }
+
+        try { Dispatcher.BeginInvoke(() => ApplySnapshot(snap)); } catch { /* shutting down */ }
+    }
+
+    // UI thread: paint the latest snapshot.
+    private void ApplySnapshot(Snapshot s)
+    {
+        try
+        {
+            if (s.Alarm && !_alarmActive)
             {
                 _alarmActive = true;
                 try
                 {
-                    string who = ((cpuAlarm ? "CPU " : "") + (gpuAlarm ? "GPU " : "")).Trim();
+                    string who = ((s.CpuAlarm ? "CPU " : "") + (s.GpuAlarm ? "GPU " : "")).Trim();
                     _tray?.ShowBalloonTip(5000, "Icy PC Temps — high temperature",
                         $"{who} over threshold" + (_config.AutoRamp ? " — fans forced to 100%." : "."),
                         System.Windows.Forms.ToolTipIcon.Warning);
                 }
                 catch { /* ignore */ }
             }
-            else if (!alarm) _alarmActive = false;
-            bool ramp = alarm && _config.AutoRamp;
+            else if (!s.Alarm) _alarmActive = false;
 
-            // apply control (boost or a temp alarm forces everything to 100%)
-            if (_boost || ramp) _engine.SetAll(100);
-            else _engine.Tick();
+            _gCpu?.Set(s.CpuLoad, s.CpuAlarm ? B("#FF5555") : LevelColor(s.CpuLoad), FmtTemp(s.Cpu));
+            _gGpu?.Set(s.GpuLoad, s.GpuAlarm ? B("#FF5555") : LevelColor(s.GpuLoad), FmtTemp(s.Gpu));
+            _gRam?.Set(s.RamLoad, LevelColor(s.RamLoad), null);
+            _gCpu?.PushHistory(s.Cpu);
+            _gGpu?.PushHistory(s.Gpu);
+            _gRam?.PushHistory(s.RamLoad);
 
-            _gCpu?.Set(cpuLoad, cpuAlarm ? B("#FF5555") : LevelColor(cpuLoad), FmtTemp(cpu));
-            _gGpu?.Set(gpuLoad, gpuAlarm ? B("#FF5555") : LevelColor(gpuLoad), FmtTemp(gpu));
-            _gRam?.Set(ramLoad, LevelColor(ramLoad), null);
-            _gCpu?.PushHistory(cpu);
-            _gGpu?.PushHistory(gpu);
-            _gRam?.PushHistory(ramLoad);
-
-            var fans = _hw.Fans().GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
-            bool hot = _boost || ramp;
+            bool hot = _boost || s.Ramp;
             foreach (var kv in _rows)
             {
-                if (!fans.TryGetValue(kv.Key, out var f)) continue;
-                double pct = f.Percent ?? 0;
-                kv.Value.bar.Value = pct;
-                kv.Value.val.Text = f.RpmValue is double r && r > 0
-                    ? $"{pct:F0}%   {r:F0} rpm"
-                    : $"{pct:F0}%";
+                if (!s.Fans.TryGetValue(kv.Key, out var fv)) continue;
+                kv.Value.bar.Value = fv.pct;
+                kv.Value.val.Text = fv.rpm is double r && r > 0 ? $"{fv.pct:F0}%   {r:F0} rpm" : $"{fv.pct:F0}%";
                 kv.Value.bar.Foreground = hot ? B("#FF7A4A") : B("#5AC8FA");
             }
 
             TxtStatus.Text = _boost ? "BOOST — all fans at 100%"
-                : ramp ? "⚠ HIGH TEMP — fans at 100%"
-                : alarm ? $"⚠ {_profile?.Name}  ·  {FmtTemp(cpu)}  ·  high temp"
-                : $"{_profile?.Name}  ·  {FmtTemp(cpu)}  ·  live";
+                : s.Ramp ? "⚠ HIGH TEMP — fans at 100%"
+                : s.Alarm ? $"⚠ {_profile?.Name}  ·  {FmtTemp(s.Cpu)}  ·  high temp"
+                : $"{_profile?.Name}  ·  {FmtTemp(s.Cpu)}  ·  live";
         }
-        catch (Exception ex)
-        {
-            TxtStatus.Text = "err: " + ex.Message;
-        }
+        catch (Exception ex) { TxtStatus.Text = "err: " + ex.Message; }
     }
+
+    private sealed record Snapshot(double? Cpu, double? Gpu, double? CpuLoad, double? GpuLoad, double? RamLoad,
+        bool CpuAlarm, bool GpuAlarm, bool Alarm, bool Ramp, Dictionary<string, (double pct, double? rpm)> Fans);
 
     /// <summary>Gauge ring/value color by utilization level: icy cyan when calm, warming to
     /// amber/red as it gets busy.</summary>
@@ -352,14 +390,15 @@ public partial class MainWindow : Window
     private void ProfileBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_hw == null || sender is not System.Windows.Controls.Button b || b.Tag is not string name) return;
+        PausePolling();
         try
         {
             LoadProfile(name);
             _boost = false; BtnBoost.IsChecked = false;
             HighlightActive(name);
-            Tick();
         }
         catch (Exception ex) { TxtStatus.Text = "profile error: " + ex.Message; }
+        finally { ResumePolling(); RefreshNow(); }
     }
 
     private void HighlightActive(string name)
@@ -375,13 +414,13 @@ public partial class MainWindow : Window
     private void BtnBoost_Click(object sender, RoutedEventArgs e)
     {
         _boost = BtnBoost.IsChecked == true;
-        Tick();
+        RefreshNow();
     }
 
     private void BtnAutoDetect_Click(object sender, RoutedEventArgs e)
     {
         if (_hw == null) return;
-        _timer?.Stop();   // pause control so the scan has exclusive hardware access
+        PausePolling();   // scan needs exclusive hardware access
         try
         {
             var dlg = new AutoDetectWindow(_hw) { Owner = this };
@@ -398,13 +437,13 @@ public partial class MainWindow : Window
             }
         }
         catch (Exception ex) { TxtStatus.Text = "auto-detect error: " + ex.Message; }
-        finally { _timer?.Start(); Tick(); }
+        finally { ResumePolling(); RefreshNow(); }
     }
 
     private void BtnCalibrate_Click(object sender, RoutedEventArgs e)
     {
         if (_hw == null) return;
-        _timer?.Stop();   // calibration drives the fans directly; pause our control
+        PausePolling();   // calibration drives the fans directly; pause our control
         try
         {
             var dlg = new CalibrationWindow(_hw) { Owner = this };
@@ -416,16 +455,18 @@ public partial class MainWindow : Window
             }
         }
         catch (Exception ex) { TxtStatus.Text = "calibrate error: " + ex.Message; }
-        finally { _timer?.Start(); Tick(); }
+        finally { ResumePolling(); RefreshNow(); }
     }
 
     private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left)
-        {
-            try { DragMove(); } catch { /* not draggable right now */ }
-            SavePosition();
-        }
+        if (e.ChangedButton != MouseButton.Left) return;
+        // Blur-behind makes dragging freeze for seconds on Windows 10, so drop it for the duration
+        // of the move and restore it on release. Polling keeps running, so the readouts stay live.
+        SetBlur(false);
+        try { DragMove(); }
+        catch { /* not draggable right now */ }
+        finally { SetBlur(true); SavePosition(); }
     }
 
     private void BtnSettings_Click(object sender, RoutedEventArgs e)
@@ -438,7 +479,7 @@ public partial class MainWindow : Window
                 _config = dlg.Config;
                 ProfileStore.SaveConfig(_config);
                 ApplySettings();
-                Tick();
+                RefreshNow();
                 TxtStatus.Text = "Settings saved";
             }
         }
@@ -530,10 +571,10 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        _timer?.Stop();
+        try { _pollCts?.Cancel(); } catch { /* ignore */ }
+        PausePolling();   // drain any in-flight hardware read
         SavePosition();
-        try { _engine?.ReleaseAll(); } catch { /* ignore */ }
-        _hw?.Dispose();
+        try { lock (_hwLock) { _engine?.ReleaseAll(); _hw?.Dispose(); } } catch { /* ignore */ }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         System.Windows.Application.Current.Shutdown();
     }
