@@ -36,3 +36,6 @@ profile-art/
 # signing docs + workflow kept locally only, not published (restore when asked)
 docs/SIGNING.md
 docs/*.local
+
+# session handover notes (local context, not part of the app)
+HANDOVER.md
