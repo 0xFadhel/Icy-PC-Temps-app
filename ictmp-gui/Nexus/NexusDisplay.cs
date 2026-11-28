@@ -340,14 +340,38 @@ internal sealed class NexusDisplay : IDisposable
         NeonArc(g, 240, 20, 15, _dGpu / 100.0, NeonPink, d.GpuLoad is double ? $"{gpu:0}" : "--", "GPU", Pulse(t, 1));
         NeonArc(g, 400, 20, 15, _dRam / 100.0, NeonLime, d.RamLoad is double ? $"{ram:0}" : "--", "RAM", Pulse(t, 2));
 
+        // temperatures printed to the right of each gauge (CPU/GPU have sensors; RAM doesn't)
+        DrawGaugeTemp(g, 80, d.CpuTemp, d.Fahrenheit, NeonCyan);
+        DrawGaugeTemp(g, 240, d.GpuTemp, d.Fahrenheit, NeonPink);
+
         _netPeak = Math.Max(_netPeak * 0.97, Math.Max(c.NetDown, c.NetUp));
         if (_netPeak < 65536) _netPeak = 65536;
         NeonArc(g, 545, 19, 11, _dDn / _netPeak, NeonCyan, "↓", "", Pulse(t, 3));
         NeonArc(g, 578, 19, 11, _dUp / _netPeak, NeonPink, "↑", "", Pulse(t, 4));
+        DrawNetRate(g, 532, c.NetDown, NeonCyan, rightAlign: true);   // down rate, left of the ↓ arc
+        DrawNetRate(g, 591, c.NetUp, NeonPink, rightAlign: false);    // up rate, right of the ↑ arc
         var ls = g.MeasureString("NET", FSmall);
         using var nb = new SolidBrush(Color.FromArgb(220, NeonCyan));
         g.DrawString("NET", FSmall, nb, 561 - ls.Width / 2, 32);
     }
+
+    private static void DrawGaugeTemp(Graphics g, float cx, double? temp, bool f, Color col)
+    {
+        if (temp is not double) return;
+        using var b = new SolidBrush(Color.FromArgb(235, col));
+        g.DrawString(FmtTemp(temp, f), FGauge, b, cx + 16, 13);
+    }
+
+    private static void DrawNetRate(Graphics g, float x, double bps, Color col, bool rightAlign)
+    {
+        string s = RateShort(bps);
+        var sz = g.MeasureString(s, FGauge);
+        using var b = new SolidBrush(Color.FromArgb(235, col));
+        g.DrawString(s, FGauge, b, rightAlign ? x - sz.Width : x, 13);
+    }
+
+    private static string RateShort(double bps) =>
+        bps >= 1048576 ? $"{bps / 1048576:0.#}M" : bps >= 1024 ? $"{bps / 1024:0}K" : $"{bps:0}B";
 
     private static double Pulse(double t, int i) => 0.5 + 0.5 * Math.Sin(t * 2.2 + i * 0.7);
 
