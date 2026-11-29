@@ -51,6 +51,8 @@ cool and quiet. One‑click **Auto‑Detect** makes it work on *any* PC — not 
 - 🧊 **Safe by design** — clamps to each fan's limits, never stalls a fan, keeps pumps at full,
   and releases everything back to the BIOS on exit.
 - 🔄 **Self‑updating** — **About → Check for updates** pulls the newest release straight from GitHub.
+- 🎛️ **iCUE Nexus support** *(new in v1.4.0)* — optionally drive a Corsair **iCUE Nexus** touch strip
+  with live, swipeable pages you **design yourself** in a built‑in WYSIWYG editor — no iCUE required.
 
 ---
 
@@ -70,6 +72,37 @@ engine as the CLI:
 
 Launching the widget automatically takes over from any running CLI daemon, so there's only ever one
 thing in charge of your fans.
+
+---
+
+## 🎛️ iCUE Nexus — your PC's vitals on a touch strip
+
+Got a **Corsair iCUE Nexus**? Icy PC Temps can drive it **directly — no iCUE required**. Turn it on in
+**Settings → ICUE NEXUS** and your panel comes alive with live, swipeable pages, straight from the same
+engine as the widget. Turn it off (or quit the app) and the panel goes back to iCUE.
+
+**Cyberpunk gauges** — neon arc gauges with **7‑segment digital** temperatures and network readouts:
+
+![Nexus gauges page](assets/nexus-gauges.png)
+
+**Stats, fans & now‑playing** — swipe between pages; on the **Fans** page, *tap to switch profile or hit BOOST*:
+
+![Nexus stats page](assets/nexus-stats.png)
+
+![Nexus fans page](assets/nexus-fans.png)
+
+### 🖌️ Design your own pages — the **Nexus Menu**
+
+A built‑in **WYSIWYG editor** (button on the widget, and in the tray). Drag‑and‑resize widgets on a **live
+preview** with Canva‑style alignment guides and size‑matching, add **Stat / Text / Button / Image / Fans /
+Now Playing** widgets, wire buttons to **actions** (switch profile, BOOST, media keys, launch an app or URL,
+send a hotkey), reorder pages — and tick **“Show live on Nexus”** to mirror your edits onto the real panel
+as you work.
+
+![Nexus Menu — the WYSIWYG page editor](assets/nexus-menu.png)
+
+> The Nexus is **optional** — the widget and CLI work fully without one. *(The backdrop shown is Icy PC
+> Temps' own neon skyline; drop a `nexus-bg.png` next to the exe to use your own.)*
 
 ---
 
