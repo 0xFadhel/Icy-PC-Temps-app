@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, System.Windows.Controls.Button> _profileButtons = new();
     private readonly Dictionary<string, string> _fanNames = new();   // fan id → display name (for the Nexus)
     private NexusDisplay? _nexus;                                     // opt-in iCUE Nexus display
+    private NexusData _lastNexusData = new();                         // latest readings (also fed to the editor preview)
     private Gauge? _gCpu, _gGpu, _gRam;
     private static string PosFile => Path.Combine(ProfileStore.BaseDir, "widget-pos.json");
 
@@ -200,6 +201,19 @@ public partial class MainWindow : Window
         BtnBoost.IsChecked = _boost;
         RefreshNow();
     }
+
+    private void OpenNexusMenu()
+    {
+        try
+        {
+            var dlg = new NexusMenuWindow(_nexus, () => _lastNexusData);
+            if (IsVisible) dlg.Owner = this; else dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            dlg.ShowDialog();
+        }
+        catch (Exception ex) { TxtStatus.Text = "Nexus Menu error: " + ex.Message; }
+    }
+
+    private void BtnNexusMenu_Click(object sender, RoutedEventArgs e) => OpenNexusMenu();
 
     // Remember the glass-card brushes/effect so desktop mode can strip them and normal mode restore them.
     private void CaptureChrome()
@@ -449,19 +463,19 @@ public partial class MainWindow : Window
                 : s.Alarm ? $"⚠ {_profile?.Name}  ·  {FmtTemp(s.Cpu)}  ·  high temp"
                 : $"{_profile?.Name}  ·  {FmtTemp(s.Cpu)}  ·  live";
 
-            // feed the same readings to the Nexus (no-op when the feature is off)
-            if (_nexus != null && _nexus.Active)
-                _nexus.Update(new NexusData
-                {
-                    CpuLoad = s.CpuLoad, GpuLoad = s.GpuLoad, RamLoad = s.RamLoad,
-                    CpuTemp = s.Cpu, GpuTemp = s.Gpu,
-                    Fans = s.Fans.Select(kv => new FanRow(
-                        _fanNames.TryGetValue(kv.Key, out var nm) ? nm : kv.Key, kv.Value.pct, kv.Value.rpm)).ToArray(),
-                    Profiles = _profileButtons.Keys.ToArray(),
-                    ActiveProfile = _profile?.Name ?? "",
-                    Boost = _boost || s.Ramp,
-                    Fahrenheit = _config.Fahrenheit,
-                });
+            // keep the latest readings (fed to the Nexus device and the editor preview)
+            _lastNexusData = new NexusData
+            {
+                CpuLoad = s.CpuLoad, GpuLoad = s.GpuLoad, RamLoad = s.RamLoad,
+                CpuTemp = s.Cpu, GpuTemp = s.Gpu,
+                Fans = s.Fans.Select(kv => new FanRow(
+                    _fanNames.TryGetValue(kv.Key, out var nm) ? nm : kv.Key, kv.Value.pct, kv.Value.rpm)).ToArray(),
+                Profiles = _profileButtons.Keys.ToArray(),
+                ActiveProfile = _profile?.Name ?? "",
+                Boost = _boost || s.Ramp,
+                Fahrenheit = _config.Fahrenheit,
+            };
+            if (_nexus != null && _nexus.Active) _nexus.Update(_lastNexusData);
         }
         catch (Exception ex) { TxtStatus.Text = "err: " + ex.Message; }
     }
@@ -638,6 +652,7 @@ public partial class MainWindow : Window
         };
         _desktopMenuItem.Click += (_, _) => { ShowWidget(); SetDesktopMode(_desktopMenuItem.Checked); };
         menu.Items.Add(_desktopMenuItem);
+        menu.Items.Add("Nexus Menu…", null, (_, _) => OpenNexusMenu());
         menu.Items.Add("About", null, (_, _) => ShowAbout());
         menu.Items.Add("Exit (fans → BIOS)", null, (_, _) => Close());
         _tray.ContextMenuStrip = menu;

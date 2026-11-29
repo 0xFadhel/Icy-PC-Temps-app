@@ -159,6 +159,10 @@
               Background="#FF1C2A3C" Foreground="#E8F3FC" FontWeight="SemiBold"
               Style="{StaticResource ProfileBtn}" Click="BtnCalibrate_Click"
               ToolTip="Find each fan's lowest stable speed and set profile minimums"/>
+      <Button x:Name="BtnNexusMenu" Content="&#128421;  Nexus Menu" Margin="0,6,0,2"
+              Background="#FF1C2A3C" Foreground="#E8F3FC" FontWeight="SemiBold"
+              Style="{StaticResource ProfileBtn}" Click="BtnNexusMenu_Click"
+              ToolTip="Design the pages shown on your iCUE Nexus"/>
 
       <TextBlock x:Name="TxtStatus" Text="starting&#8230;" Foreground="#6C8398" FontSize="11"
                  Margin="0,10,0,0" TextAlignment="Center"/>

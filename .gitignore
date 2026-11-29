@@ -12,6 +12,7 @@ dist/*.dll
 # Runtime state / user-specific data
 dist/config.json
 dist/widget-pos.json
+dist/nexus-layout.json
 dist/profiles/
 
 # optional local iCUE Nexus backdrop image (user-supplied, personal — never commit art)
